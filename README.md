@@ -43,14 +43,14 @@ These are the design mocks. The app itself is still a plain form.
 
 ## Run it
 
-    make api-setup   # first time, and after changing the schema
+    make api-setup   # after changing the schema or the Go modules
     make db          # Postgres, needs Docker
     make api         # then, in other terminals:
     make web
     make admin
     make ios
 
-After the first `make api-setup`, commit `api/go.sum` and the two generated files in `api/graph`.
+`api/go.sum` and the generated files in `api/graph` are committed. After `make api-setup` changes them, commit the result: CI fails when they are out of date.
 
 ## Not built yet
 
