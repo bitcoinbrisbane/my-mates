@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bitcoinbrisbane/my-mates/api/internal/cover"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
+	"github.com/bitcoinbrisbane/my-mates/api/internal/store/storetest"
 )
 
 func post(t *testing.T, h http.Handler, query, user, admin string) string {
@@ -24,8 +27,11 @@ func post(t *testing.T, h http.Handler, query, user, admin string) string {
 }
 
 func TestWhoCanSeeWhat(t *testing.T) {
-	dev := routes(store.New(time.Now, time.UTC), true)
-	prod := routes(store.New(time.Now, time.UTC), false)
+	st := storetest.Open(t, time.Now)
+	if err := st.PutMember(context.Background(), store.Member{ID: "sam", Plate: "482 MTE", Size: cover.Large, ParksPerMonth: 20}); err != nil {
+		t.Fatal(err)
+	}
+	dev, prod := routes(st, true), routes(st, false)
 	for _, c := range []struct {
 		name               string
 		h                  http.Handler
@@ -42,5 +48,18 @@ func TestWhoCanSeeWhat(t *testing.T) {
 		if got := post(t, c.h, c.query, c.user, c.admin); !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+func TestDatabaseErrorsStayPrivate(t *testing.T) {
+	st := storetest.Open(t, time.Now)
+	h := routes(st, true)
+	st.Close()
+	got := post(t, h, "{me{plate}}", "sam", "")
+	if !strings.Contains(got, "something went wrong") || strings.Contains(got, "pool") {
+		t.Errorf("got %s", got)
+	}
+	if got := post(t, h, "{nope}", "", ""); !strings.Contains(got, "Cannot query field") {
+		t.Errorf("a mistake in the query should be explained, got %s", got)
 	}
 }

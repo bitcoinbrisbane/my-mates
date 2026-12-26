@@ -2,7 +2,7 @@
 // The prices and limits are samples from the first mocks, not worked-out numbers.
 package cover
 
-import "errors"
+import "github.com/bitcoinbrisbane/my-mates/api/internal/usererr"
 
 type Size string
 
@@ -25,7 +25,7 @@ const (
 // ClaimsPerYear is the same for every size.
 const ClaimsPerYear = 2
 
-var ErrUnknownPlan = errors.New("no plan with that size and number of parks")
+const ErrUnknownPlan = usererr.Error("no plan with that size and number of parks")
 
 // Plan is one size of cover. Money is in Australian cents.
 type Plan struct {

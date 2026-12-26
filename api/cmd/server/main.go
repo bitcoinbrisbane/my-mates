@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -14,11 +15,13 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/extension"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/99designs/gqlgen/graphql/playground"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/bitcoinbrisbane/my-mates/api/graph"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/auth"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/cover"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
+	"github.com/bitcoinbrisbane/my-mates/api/internal/usererr"
 )
 
 func main() {
@@ -32,8 +35,23 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	url := os.Getenv("DATABASE_URL")
+	if url == "" {
+		log.Fatal("set DATABASE_URL")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	st, err := store.Open(ctx, url, time.Now, zone)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if dev {
+		if err := st.PutMember(ctx, store.Member{ID: "sam", Name: "Sam Taylor", Plate: "482 MTE", Size: cover.Large, ParksPerMonth: 20}); err != nil {
+			log.Fatal(err)
+		}
+	}
 	log.Printf("listening on %s (development: %t)", addr, dev)
-	srv := &http.Server{Addr: addr, Handler: routes(store.New(time.Now, zone), dev), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: routes(st, dev), ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
@@ -47,14 +65,33 @@ func routes(st *store.Store, dev bool) http.Handler {
 	}
 	gql := handler.New(graph.NewExecutableSchema(cfg))
 	gql.AddTransport(transport.POST{})
+	gql.SetErrorPresenter(present)
 
 	mux := http.NewServeMux()
 	if dev {
 		gql.Use(extension.Introspection{})
 		mux.Handle("GET /{$}", playground.Handler("Mates Parking", "/graphql"))
-		st.PutMember(store.Member{ID: "sam", Name: "Sam Taylor", Plate: "482 MTE", Size: cover.Large, ParksPerMonth: 20})
 	}
 	mux.Handle("POST /graphql", http.MaxBytesHandler(auth.Middleware(dev, gql), 1<<20))
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := st.Ping(r.Context()); err != nil {
+			log.Print(err)
+			http.Error(w, "no database", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte("ok\n"))
+	})
 	return mux
+}
+
+// present shows errors about the request and logs the rest, which could hold
+// details of the database.
+func present(ctx context.Context, err error) *gqlerror.Error {
+	out := graphql.DefaultErrorPresenter(ctx, err)
+	var safe usererr.Error
+	if out.Err == nil || errors.As(err, &safe) {
+		return out
+	}
+	log.Printf("%s: %v", out.Path, err)
+	return &gqlerror.Error{Message: "something went wrong", Path: out.Path, Locations: out.Locations}
 }

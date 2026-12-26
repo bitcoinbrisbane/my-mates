@@ -4,13 +4,14 @@ package auth
 
 import (
 	"context"
-	"errors"
 	"net/http"
+
+	"github.com/bitcoinbrisbane/my-mates/api/internal/usererr"
 )
 
-var (
-	ErrSignedOut = errors.New("sign in first")
-	ErrForbidden = errors.New("admins only")
+const (
+	ErrSignedOut = usererr.Error("sign in first")
+	ErrForbidden = usererr.Error("admins only")
 )
 
 type User struct {

@@ -15,7 +15,7 @@ func (r *mutationResolver) StartParking(ctx context.Context, location string, mo
 	if err != nil {
 		return nil, err
 	}
-	s, err := r.Store.StartParking(u.ID, location, moveBy)
+	s, err := r.Store.StartParking(ctx, u.ID, location, moveBy)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +28,7 @@ func (r *mutationResolver) EndParking(ctx context.Context) (*ParkingSession, err
 	if err != nil {
 		return nil, err
 	}
-	s, err := r.Store.EndParking(u.ID)
+	s, err := r.Store.EndParking(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (r *mutationResolver) SubmitClaim(ctx context.Context, input ClaimInput) (*
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Store.SubmitClaim(u.ID, input.SessionID, cover.Kind(input.Kind), input.AmountCents, input.HappenedAt)
+	c, err := r.Store.SubmitClaim(ctx, u.ID, input.SessionID, cover.Kind(input.Kind), input.AmountCents, input.HappenedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +54,7 @@ func (r *mutationResolver) DecideClaim(ctx context.Context, id string, approve b
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Store.DecideClaim(u.ID, id, approve)
+	c, err := r.Store.DecideClaim(ctx, u.ID, id, approve)
 	if err != nil {
 		return nil, err
 	}
@@ -84,13 +84,28 @@ func (r *queryResolver) Me(ctx context.Context) (*Member, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, err := r.Store.Member(u.ID)
+	m, err := r.Store.Member(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	parks, err := r.Store.ParksUsed(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	used, err := r.Store.ClaimsUsed(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	parked, err := r.Store.Active(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	claims, err := r.Store.Claims(ctx, m.ID, "")
 	if err != nil {
 		return nil, err
 	}
 	return &Member{ID: m.ID, Name: m.Name, Plate: m.Plate, Size: CoverSize(m.Size), ParksPerMonth: m.ParksPerMonth,
-		ParksUsed: r.Store.ParksUsed(m.ID), ClaimsUsed: r.Store.ClaimsUsed(m.ID),
-		ActiveParking: toSession(r.Store.Active(m.ID)), Claims: toClaims(r.Store.Claims(m.ID, ""))}, nil
+		ParksUsed: parks, ClaimsUsed: used, ActiveParking: toSession(parked), Claims: toClaims(claims)}, nil
 }
 
 // Claims is the resolver for the claims field.
@@ -102,7 +117,11 @@ func (r *queryResolver) Claims(ctx context.Context, status *ClaimStatus) ([]*Cla
 	if status != nil {
 		want = store.ClaimStatus(*status)
 	}
-	return toClaims(r.Store.Claims("", want)), nil
+	claims, err := r.Store.Claims(ctx, "", want)
+	if err != nil {
+		return nil, err
+	}
+	return toClaims(claims), nil
 }
 
 // Mutation returns MutationResolver implementation.
