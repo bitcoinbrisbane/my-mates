@@ -1,6 +1,13 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
+import '@fontsource-variable/overpass'
+import { Home } from './Home'
+import { Layout } from './Layout'
+import { Privacy, Terms } from './Legal'
 import './style.css'
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+// The HTML file that was served decides the page: see vite.config.ts.
+const path = location.pathname.replace(/\/(index\.html)?$/, '')
+const page = path === '/privacy' ? <Privacy /> : path === '/terms' ? <Terms /> : <Home />
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Layout>{page}</Layout></StrictMode>)
