@@ -26,17 +26,21 @@ func toSession(s *store.Session) *ParkingSession {
 		Plate: s.Plate, State: State(s.State), Size: CoverSize(s.Size)}
 }
 
-func toClaim(c store.Claim) *Claim {
-	return &Claim{ID: c.ID, MemberID: c.MemberID, SessionID: c.SessionID, Kind: ClaimKind(c.Kind),
+func (r *Resolver) toClaim(c store.Claim) *Claim {
+	out := &Claim{ID: c.ID, MemberID: c.MemberID, SessionID: c.SessionID, Kind: ClaimKind(c.Kind),
 		AmountCents: c.AmountCents, PayableCents: c.PayableCents, HappenedAt: c.HappenedAt,
 		CreatedAt: c.CreatedAt, Status: ClaimStatus(c.Status), DecidedAt: c.DecidedAt, Plate: c.Plate, State: State(c.State),
-		Reference: c.Reference, DeclineReason: c.DeclineReason, PaidAt: c.PaidAt}
+		Reference: c.Reference, DeclineReason: c.DeclineReason, Issuer: c.Issuer, DueOn: c.DueOn, DaysUntilDue: r.Store.DaysUntilDue(c)}
+	if c.PaidAt != nil {
+		out.Payment = &Payment{PaidOn: *c.PaidOn, AmountCents: *c.PaidCents, ReceiptNumber: *c.ReceiptNumber, RecordedAt: *c.PaidAt}
+	}
+	return out
 }
 
-func toClaims(cs []store.Claim) []*Claim {
+func (r *Resolver) toClaims(cs []store.Claim) []*Claim {
 	out := make([]*Claim, len(cs))
 	for i, c := range cs {
-		out[i] = toClaim(c)
+		out[i] = r.toClaim(c)
 	}
 	return out
 }
@@ -58,10 +62,10 @@ func (r *Resolver) member(ctx context.Context, m store.Member, err error) (*Memb
 	if err != nil {
 		return nil, err
 	}
-	claims, err := r.Store.Claims(ctx, m.ID, "")
+	claims, err := r.Store.Claims(ctx, m.ID)
 	if err != nil {
 		return nil, err
 	}
 	return &Member{ID: m.ID, Name: m.Name, Plate: m.Plate, State: State(m.State), Size: CoverSize(m.Size), ParksPerMonth: m.ParksPerMonth,
-		ParksUsed: parks, ClaimsUsed: used, ActiveParking: toSession(parked), Claims: toClaims(claims)}, nil
+		ParksUsed: parks, ClaimsUsed: used, ActiveParking: toSession(parked), Claims: r.toClaims(claims)}, nil
 }

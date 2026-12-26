@@ -3,6 +3,8 @@ directive @admin on FIELD_DEFINITION
 
 "RFC 3339 date and time."
 scalar Time
+"A day, as 2027-01-31."
+scalar Date
 
 enum CoverSize { SMALL MEDIUM LARGE }
 "The state or territory that issued a number plate."
@@ -66,10 +68,25 @@ type Claim {
   reference: String
   "Why the claim was declined."
   declineReason: String
-  "When an approved claim's money was sent."
-  paidAt: Time
+  "The council or towing yard that Mates Parking pays. Claims from before it was asked for have none."
+  issuer: String
+  "The day the fine has to be paid by."
+  dueOn: Date
+  "Days left to pay: 0 on the due date, negative after it. Null when nothing is owed: the claim is paid or declined, or has no due date."
+  daysUntilDue: Int
+  "The payment Mates Parking made to the issuer."
+  payment: Payment
   "Everything that has happened to the claim, oldest first."
   history: [ClaimEvent!]! @admin
+}
+
+"A payment to a council or towing yard. Members are never paid."
+type Payment {
+  paidOn: Date!
+  amountCents: Int!
+  "The issuer's receipt number."
+  receiptNumber: String!
+  recordedAt: Time!
 }
 
 type ClaimEvent {
@@ -77,7 +94,7 @@ type ClaimEvent {
   "The member or admin who did it."
   by: ID!
   at: Time!
-  "The reason for a decision, or the payment's reference."
+  "The reason for a decision, or the receipt number of a payment."
   note: String!
 }
 
@@ -95,13 +112,27 @@ input ClaimInput {
   kind: ClaimKind!
   amountCents: Int!
   happenedAt: Time!
-  "The number on the fine or tow receipt. A fine can be claimed once."
+  "The council or towing yard to pay."
+  issuer: String!
+  "The number on the fine or tow receipt. A fine, which is its issuer and number, can be claimed once."
   reference: String!
+  "The day it has to be paid by."
+  dueOn: Date!
+}
+
+input PaymentInput {
+  claimId: ID!
+  "The day the issuer was paid. Not in the future."
+  paidOn: Date!
+  amountCents: Int!
+  "The issuer's receipt number."
+  receiptNumber: String!
 }
 
 type Query {
   plans: [Plan!]!
   me: Member!
+  "The nearest due date first, with paid claims last."
   claims(status: ClaimStatus): [Claim!]! @admin
 }
 
@@ -117,6 +148,6 @@ type Mutation {
   submitClaim(input: ClaimInput!): Claim!
   "Declining needs a reason, which the member sees."
   decideClaim(id: ID!, approve: Boolean!, reason: String): Claim! @admin
-  "Records that an approved claim's money has been sent. reference is the payment's."
-  markClaimPaid(id: ID!, reference: String!): Claim! @admin
+  "Records that Mates Parking has paid an approved claim's fine to its issuer. Works once for a claim."
+  recordPayment(input: PaymentInput!): Claim! @admin
 }

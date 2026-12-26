@@ -13,3 +13,6 @@ button:disabled { opacity: .5; cursor: default; }
 .claims { list-style: none; padding: 0; }
 .claims li { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 18px 0; border-top: 1px solid var(--line); }
 .amount { font-size: 24px; font-weight: 800; }
+form.row { align-items: end; }
+label { display: grid; gap: 4px; font-size: 15px; color: var(--muted); }
+input { min-height: 44px; padding: 8px 12px; border: 2px solid var(--line); border-radius: 12px; font: inherit; color: var(--ink); }

@@ -82,9 +82,10 @@ func TestClaimFromBothSides(t *testing.T) {
 	}
 	h := routes(st, true)
 	submit := "mutation{submitClaim(input:{sessionId:\\\"" + p.ID + "\\\",kind:OVERSTAY,amountCents:11000,happenedAt:\\\"" +
-		time.Now().Format(time.RFC3339Nano) + "\\\",reference:\\\"QP 77\\\"}){id reference plate}}"
+		time.Now().Format(time.RFC3339Nano) + "\\\",issuer:\\\"Brisbane City Council\\\",reference:\\\"QP 77\\\",dueOn:\\\"" +
+		time.Now().AddDate(0, 0, 28).Format(time.DateOnly) + "\\\"}){id reference plate daysUntilDue}}"
 	got := post(t, h, submit, "sam", "")
-	if !strings.Contains(got, `"reference":"QP77","plate":"482 MTE"`) {
+	if !strings.Contains(got, `"reference":"QP77","plate":"482 MTE","daysUntilDue":2`) {
 		t.Fatalf("got %s", got)
 	}
 	id := got[strings.Index(got, `"id":"`)+6:][:36]
@@ -94,13 +95,31 @@ func TestClaimFromBothSides(t *testing.T) {
 		{"member decides", strings.Replace(decide, "%s", "", 1), "sam", "", "admins only"},
 		{"decline with no reason", strings.Replace(decide, "%s", "", 1), "alex", "true", "say why"},
 		{"decline", strings.Replace(decide, "%s", `,reason:\"Wrong car\"`, 1), "alex", "true", `"status":"DECLINED","declineReason":"Wrong car"`},
-		{"pay a declined claim", "mutation{markClaimPaid(id:\\\"" + id + "\\\",reference:\\\"X\\\"){id}}", "alex", "true", "only an approved claim"},
-		{"member reads the reason", "{me{claims{declineReason paidAt}}}", "sam", "", `"declineReason":"Wrong car","paidAt":null`},
+		{"pay a declined claim", "mutation{recordPayment(input:{claimId:\\\"" + id + "\\\",paidOn:\\\"2026-01-01\\\",amountCents:11000,receiptNumber:\\\"X\\\"}){id}}", "alex", "true", "only an approved claim"},
+		{"member reads the reason", "{me{claims{declineReason issuer payment{paidOn}}}}", "sam", "", `"declineReason":"Wrong car","issuer":"Brisbane City Council","payment":null`},
 		{"member asks who decided", "{me{claims{history{by}}}}", "sam", "", "admins only"},
 		{"admin reads the history", "{claims{history{kind by note}}}", "alex", "true", `{"kind":"DECLINED","by":"alex","note":"Wrong car"}`},
 	} {
 		if got := post(t, h, c.query, c.user, c.admin); !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
 		}
+	}
+
+	// Approved, then paid to the council.
+	got = post(t, h, strings.Replace(submit, "QP 77", "QP 78", 1), "sam", "")
+	id = got[strings.Index(got, `"id":"`)+6:][:36]
+	if got := post(t, h, "mutation{decideClaim(id:\\\""+id+"\\\",approve:true){status}}", "alex", "true"); !strings.Contains(got, "APPROVED") {
+		t.Fatalf("got %s", got)
+	}
+	today := time.Now().UTC().Format(time.DateOnly)
+	pay := "mutation{recordPayment(input:{claimId:\\\"" + id + "\\\",paidOn:\\\"" + today + "\\\",amountCents:11000,receiptNumber:\\\"BCC-5\\\"}){daysUntilDue payment{paidOn amountCents receiptNumber}}}"
+	if got, want := post(t, h, pay, "alex", "true"), `"daysUntilDue":null,"payment":{"paidOn":"`+today+`","amountCents":11000,"receiptNumber":"BCC-5"}`; !strings.Contains(got, want) {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	if got := post(t, h, pay, "alex", "true"); !strings.Contains(got, "already been paid") {
+		t.Errorf("paid twice: got %s", got)
+	}
+	if got := post(t, h, pay, "sam", ""); !strings.Contains(got, "admins only") {
+		t.Errorf("member records a payment: got %s", got)
 	}
 }

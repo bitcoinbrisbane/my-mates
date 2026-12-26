@@ -33,7 +33,10 @@ const (
 	ErrClaimedBefore = usererr.Error("that fine has already been claimed")
 	ErrNotApproved   = usererr.Error("only an approved claim can be paid")
 	ErrAlreadyPaid   = usererr.Error("that claim has already been paid")
-	ErrBadPayment    = usererr.Error("the payment's reference is needed")
+	ErrBadReceipt    = usererr.Error("the receipt number from the council or yard is needed")
+	ErrBadPaidOn     = usererr.Error("the payment date can't be in the future")
+	ErrBadIssuer     = usererr.Error("say who issued the fine, in 2 to 100 characters")
+	ErrBadDueDate    = usererr.Error("the due date can't be before the fine")
 	ErrAlreadyMember = usererr.Error("you have already signed up")
 	ErrBadName       = usererr.Error("a name of up to 100 characters is needed")
 	ErrBadPlate      = usererr.Error("a number plate has 1 to 9 letters and numbers")
@@ -83,7 +86,24 @@ type Claim struct {
 	State                   State
 	Reference               *string // the number on the fine or receipt; nil on old claims
 	DeclineReason           *string
-	PaidAt                  *time.Time
+	Issuer                  *string    // the council or towing yard to pay; nil on old claims
+	DueOn                   *time.Time // the day the fine is due, at midnight UTC; nil on old claims
+	// The payment to the issuer. All nil until it is made.
+	PaidAt        *time.Time // when it was written down
+	PaidOn        *time.Time // the day it was made, at midnight UTC
+	PaidCents     *int
+	ReceiptNumber *string
+}
+
+// NewClaim is what a member sends in. Mates Parking pays Issuer, not the member.
+type NewClaim struct {
+	SessionID   string
+	Kind        cover.Kind
+	AmountCents int
+	HappenedAt  time.Time
+	Issuer      string    // the council or towing yard
+	Reference   string    // the number on the fine or receipt
+	DueOn       time.Time // only the date is used
 }
 
 type EventKind string
@@ -100,13 +120,13 @@ type ClaimEvent struct {
 	Kind EventKind
 	By   string
 	At   time.Time
-	Note string // the reason for a decision, or the payment's reference
+	Note string // the reason for a decision, or the receipt number of a payment
 }
 
 const (
 	memberCols  = `id, name, plate, state, size, parks_per_month`
 	sessionCols = `id, member_id, location, started_at, move_by, ended_at, plate, state, size`
-	claimCols   = `c.id, c.member_id, c.session_id, c.kind, c.amount_cents, c.payable_cents, c.happened_at, c.created_at, c.status, c.decided_at, p.plate, p.state, c.reference, c.decline_reason, c.paid_at`
+	claimCols   = `c.id, c.member_id, c.session_id, c.kind, c.amount_cents, c.payable_cents, c.happened_at, c.created_at, c.status, c.decided_at, p.plate, p.state, c.reference, c.decline_reason, c.issuer, c.due_on, c.paid_at, c.paid_on, c.paid_cents, c.receipt_number`
 	// claimJoin follows "FROM claims", or the name of a query that returns claims rows.
 	claimJoin = ` c JOIN parking_sessions p ON p.id = c.session_id`
 )
@@ -122,7 +142,8 @@ func scanSession(r pgx.Row) (s Session, err error) {
 }
 
 func scanClaim(r pgx.Row) (c Claim, err error) {
-	err = r.Scan(&c.ID, &c.MemberID, &c.SessionID, &c.Kind, &c.AmountCents, &c.PayableCents, &c.HappenedAt, &c.CreatedAt, &c.Status, &c.DecidedAt, &c.Plate, &c.State, &c.Reference, &c.DeclineReason, &c.PaidAt)
+	err = r.Scan(&c.ID, &c.MemberID, &c.SessionID, &c.Kind, &c.AmountCents, &c.PayableCents, &c.HappenedAt, &c.CreatedAt, &c.Status, &c.DecidedAt, &c.Plate, &c.State, &c.Reference, &c.DeclineReason,
+		&c.Issuer, &c.DueOn, &c.PaidAt, &c.PaidOn, &c.PaidCents, &c.ReceiptNumber)
 	return c, found(err)
 }
 
@@ -357,15 +378,44 @@ func cleanReference(ref string) (string, error) {
 	return b.String(), nil
 }
 
-// SubmitClaim takes a claim for the fine or tow receipt numbered reference.
-// A fine can be claimed once, by anyone, unless that claim was declined.
-func (s *Store) SubmitClaim(ctx context.Context, memberID, sessionID string, kind cover.Kind, amountCents int, happenedAt time.Time, reference string) (out Claim, err error) {
+// day drops the time from t, keeping its date as midnight UTC, which is how
+// Postgres dates come back.
+func day(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// today is the date in the store's zone.
+func (s *Store) today() time.Time { return day(s.now().In(s.zone)) }
+
+// DaysUntilDue is how long is left to pay a claim's fine: 0 on the due date,
+// negative after it. It is nil when nothing is owed: the claim is paid or
+// declined, or has no due date.
+func (s *Store) DaysUntilDue(c Claim) *int {
+	if c.DueOn == nil || c.PaidAt != nil || c.Status == Declined {
+		return nil
+	}
+	n := int(day(*c.DueOn).Sub(s.today()).Hours() / 24)
+	return &n
+}
+
+// SubmitClaim takes a claim for a fine or tow. A fine is its issuer and number,
+// and can be claimed once, by anyone, unless that claim was declined.
+func (s *Store) SubmitClaim(ctx context.Context, memberID string, n NewClaim) (out Claim, err error) {
+	sessionID, kind, amountCents, happenedAt := n.SessionID, n.Kind, n.AmountCents, n.HappenedAt
 	if amountCents <= 0 {
 		return out, ErrBadAmount
 	}
-	reference, err = cleanReference(reference)
+	reference, err := cleanReference(n.Reference)
 	if err != nil {
 		return out, err
+	}
+	issuer := strings.Join(strings.Fields(n.Issuer), " ")
+	if c := utf8.RuneCountInString(issuer); c < 2 || c > 100 {
+		return out, ErrBadIssuer
+	}
+	dueOn := day(n.DueOn)
+	if dueOn.Before(day(happenedAt.In(s.zone))) {
+		return out, ErrBadDueDate
 	}
 	err = s.withMember(ctx, memberID, func(tx pgx.Tx, m Member) error {
 		park, err := scanSession(tx.QueryRow(ctx, `SELECT `+sessionCols+` FROM parking_sessions WHERE id = $1 AND member_id = $2`, sessionID, m.ID))
@@ -391,9 +441,9 @@ func (s *Store) SubmitClaim(ctx context.Context, memberID, sessionID string, kin
 		if used >= cover.ClaimsPerYear {
 			return ErrNoClaimsLeft
 		}
-		out, err = scanClaim(tx.QueryRow(ctx, `WITH made AS (INSERT INTO claims (member_id, session_id, kind, amount_cents, payable_cents, happened_at, created_at, reference)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *) SELECT `+claimCols+` FROM made`+claimJoin,
-			m.ID, park.ID, kind, amountCents, min(amountCents, plan.LimitCents), happenedAt, now, reference))
+		out, err = scanClaim(tx.QueryRow(ctx, `WITH made AS (INSERT INTO claims (member_id, session_id, kind, amount_cents, payable_cents, happened_at, created_at, reference, issuer, due_on)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *) SELECT `+claimCols+` FROM made`+claimJoin,
+			m.ID, park.ID, kind, amountCents, min(amountCents, plan.LimitCents), happenedAt, now, reference, issuer, dueOn))
 		if err != nil {
 			return err
 		}
@@ -406,10 +456,19 @@ func (s *Store) SubmitClaim(ctx context.Context, memberID, sessionID string, kin
 	return out, err
 }
 
-// Claims lists claims, newest first. Empty filters match everything.
-func (s *Store) Claims(ctx context.Context, memberID string, status ClaimStatus) ([]Claim, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+claimCols+` FROM claims`+claimJoin+`
-		WHERE ($1::text = '' OR c.member_id = $1) AND ($2::text = '' OR c.status = $2) ORDER BY c.created_at DESC, c.id`, memberID, string(status))
+// Claims lists a member's claims, newest first.
+func (s *Store) Claims(ctx context.Context, memberID string) ([]Claim, error) {
+	return s.claims(ctx, `c.member_id = $1`, `c.created_at DESC, c.id`, memberID)
+}
+
+// Queue lists everyone's claims for admins, in the order to deal with them:
+// the nearest due date first, with paid claims last. An empty status matches all.
+func (s *Store) Queue(ctx context.Context, status ClaimStatus) ([]Claim, error) {
+	return s.claims(ctx, `($1::text = '' OR c.status = $1)`, `c.paid_at IS NOT NULL, c.due_on NULLS LAST, c.created_at, c.id`, string(status))
+}
+
+func (s *Store) claims(ctx context.Context, where, order string, args ...any) ([]Claim, error) {
+	rows, err := s.db.Query(ctx, `SELECT `+claimCols+` FROM claims`+claimJoin+` WHERE `+where+` ORDER BY `+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -450,24 +509,33 @@ func (s *Store) DecideClaim(ctx context.Context, adminID, claimID string, approv
 	return out, err
 }
 
-// MarkPaid records that an approved claim's money has been sent, with the
-// payment's reference. A claim is paid once.
-func (s *Store) MarkPaid(ctx context.Context, adminID, claimID, paymentReference string) (out Claim, err error) {
-	paymentReference = strings.TrimSpace(paymentReference)
-	if paymentReference == "" {
-		return out, ErrBadPayment
+// RecordPayment writes down that Mates Parking paid an approved claim's fine
+// to its issuer: the day, the amount and the issuer's receipt number. A claim
+// is paid once.
+func (s *Store) RecordPayment(ctx context.Context, adminID, claimID string, paidOn time.Time, cents int, receiptNumber string) (out Claim, err error) {
+	receiptNumber = strings.TrimSpace(receiptNumber)
+	if receiptNumber == "" {
+		return out, ErrBadReceipt
+	}
+	if cents <= 0 {
+		return out, ErrBadAmount
+	}
+	paidOn = day(paidOn)
+	if paidOn.After(s.today()) {
+		return out, ErrBadPaidOn
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		now := s.now()
-		out, err = scanClaim(tx.QueryRow(ctx, `WITH paid AS (UPDATE claims SET paid_at = $2
-			WHERE id = $1 AND status = 'APPROVED' AND paid_at IS NULL RETURNING *) SELECT `+claimCols+` FROM paid`+claimJoin, claimID, now))
+		out, err = scanClaim(tx.QueryRow(ctx, `WITH paid AS (UPDATE claims SET paid_at = $2, paid_on = $3, paid_cents = $4, receipt_number = $5
+			WHERE id = $1 AND status = 'APPROVED' AND paid_at IS NULL RETURNING *) SELECT `+claimCols+` FROM paid`+claimJoin,
+			claimID, now, paidOn, cents, receiptNumber))
 		if errors.Is(err, ErrNotFound) {
 			return s.whyNot(ctx, tx, claimID, ErrNotApproved)
 		}
 		if err != nil {
 			return err
 		}
-		return addEvent(ctx, tx, out.ID, Paid, adminID, now, paymentReference)
+		return addEvent(ctx, tx, out.ID, Paid, adminID, now, receiptNumber)
 	})
 	return out, err
 }

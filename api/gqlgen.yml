@@ -14,4 +14,5 @@ models:
   ID: { model: [github.com/99designs/gqlgen/graphql.ID] }
   Int: { model: [github.com/99designs/gqlgen/graphql.Int] }
   Time: { model: [github.com/99designs/gqlgen/graphql.Time] }
+  Date: { model: [github.com/99designs/gqlgen/graphql.Date] }
   Claim: { fields: { history: { resolver: true } } }

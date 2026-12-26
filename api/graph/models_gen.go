@@ -29,8 +29,14 @@ type Claim struct {
 	Reference *string `json:"reference,omitempty"`
 	// Why the claim was declined.
 	DeclineReason *string `json:"declineReason,omitempty"`
-	// When an approved claim's money was sent.
-	PaidAt *time.Time `json:"paidAt,omitempty"`
+	// The council or towing yard that Mates Parking pays. Claims from before it was asked for have none.
+	Issuer *string `json:"issuer,omitempty"`
+	// The day the fine has to be paid by.
+	DueOn *time.Time `json:"dueOn,omitempty"`
+	// Days left to pay: 0 on the due date, negative after it. Null when nothing is owed: the claim is paid or declined, or has no due date.
+	DaysUntilDue *int `json:"daysUntilDue,omitempty"`
+	// The payment Mates Parking made to the issuer.
+	Payment *Payment `json:"payment,omitempty"`
 	// Everything that has happened to the claim, oldest first.
 	History []*ClaimEvent `json:"history"`
 }
@@ -40,7 +46,7 @@ type ClaimEvent struct {
 	// The member or admin who did it.
 	By string    `json:"by"`
 	At time.Time `json:"at"`
-	// The reason for a decision, or the payment's reference.
+	// The reason for a decision, or the receipt number of a payment.
 	Note string `json:"note"`
 }
 
@@ -49,8 +55,12 @@ type ClaimInput struct {
 	Kind        ClaimKind `json:"kind"`
 	AmountCents int       `json:"amountCents"`
 	HappenedAt  time.Time `json:"happenedAt"`
-	// The number on the fine or tow receipt. A fine can be claimed once.
+	// The council or towing yard to pay.
+	Issuer string `json:"issuer"`
+	// The number on the fine or tow receipt. A fine, which is its issuer and number, can be claimed once.
 	Reference string `json:"reference"`
+	// The day it has to be paid by.
+	DueOn time.Time `json:"dueOn"`
 }
 
 type Member struct {
@@ -79,6 +89,24 @@ type ParkingSession struct {
 	Plate string    `json:"plate"`
 	State State     `json:"state"`
 	Size  CoverSize `json:"size"`
+}
+
+// A payment to a council or towing yard. Members are never paid.
+type Payment struct {
+	PaidOn      time.Time `json:"paidOn"`
+	AmountCents int       `json:"amountCents"`
+	// The issuer's receipt number.
+	ReceiptNumber string    `json:"receiptNumber"`
+	RecordedAt    time.Time `json:"recordedAt"`
+}
+
+type PaymentInput struct {
+	ClaimID string `json:"claimId"`
+	// The day the issuer was paid. Not in the future.
+	PaidOn      time.Time `json:"paidOn"`
+	AmountCents int       `json:"amountCents"`
+	// The issuer's receipt number.
+	ReceiptNumber string `json:"receiptNumber"`
 }
 
 type Plan struct {

@@ -89,11 +89,12 @@ func (r *mutationResolver) SubmitClaim(ctx context.Context, input ClaimInput) (*
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Store.SubmitClaim(ctx, u.ID, input.SessionID, cover.Kind(input.Kind), input.AmountCents, input.HappenedAt, input.Reference)
+	c, err := r.Store.SubmitClaim(ctx, u.ID, store.NewClaim{SessionID: input.SessionID, Kind: cover.Kind(input.Kind), AmountCents: input.AmountCents,
+		HappenedAt: input.HappenedAt, Issuer: input.Issuer, Reference: input.Reference, DueOn: input.DueOn})
 	if err != nil {
 		return nil, err
 	}
-	return toClaim(c), nil
+	return r.toClaim(c), nil
 }
 
 // DecideClaim is the resolver for the decideClaim field.
@@ -110,19 +111,19 @@ func (r *mutationResolver) DecideClaim(ctx context.Context, id string, approve b
 	if err != nil {
 		return nil, err
 	}
-	return toClaim(c), nil
+	return r.toClaim(c), nil
 }
 
-func (r *mutationResolver) MarkClaimPaid(ctx context.Context, id string, reference string) (*Claim, error) {
+func (r *mutationResolver) RecordPayment(ctx context.Context, input PaymentInput) (*Claim, error) {
 	u, err := auth.Admin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Store.MarkPaid(ctx, u.ID, id, reference)
+	c, err := r.Store.RecordPayment(ctx, u.ID, input.ClaimID, input.PaidOn, input.AmountCents, input.ReceiptNumber)
 	if err != nil {
 		return nil, err
 	}
-	return toClaim(c), nil
+	return r.toClaim(c), nil
 }
 
 // Plans is the resolver for the plans field.
@@ -161,11 +162,11 @@ func (r *queryResolver) Claims(ctx context.Context, status *ClaimStatus) ([]*Cla
 	if status != nil {
 		want = store.ClaimStatus(*status)
 	}
-	claims, err := r.Store.Claims(ctx, "", want)
+	claims, err := r.Store.Queue(ctx, want)
 	if err != nil {
 		return nil, err
 	}
-	return toClaims(claims), nil
+	return r.toClaims(claims), nil
 }
 
 func (r *Resolver) Claim() ClaimResolver { return &claimResolver{r} }
