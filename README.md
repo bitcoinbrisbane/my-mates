@@ -54,7 +54,10 @@ These are the design mocks. The app itself is still a plain form.
 
 ## Hosting
 
-DigitalOcean App Platform in Sydney, described by `.do/app.yaml`: the API from `api/Dockerfile`, the website at `/`, the admin site at `/admin` and a Postgres database. CI deploys `main` after every job passes.
+One Docker image, built by the `Dockerfile` at the top: nginx serves the website at `/` and the admin site at `/admin`, and passes `/graphql` to the API beside it. It runs on DigitalOcean App Platform in Sydney with a Postgres database, as described by `.do/app.yaml`. CI deploys `main` after every job passes.
+
+    docker build -t my-mates .
+    docker run -p 8080:8080 -e DATABASE_URL=postgres://... my-mates
 
 ## What's next
 

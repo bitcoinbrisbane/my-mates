@@ -15,11 +15,11 @@ databases:
     production: false
 
 services:
-  - name: api
+  # One container: nginx with the website, the admin site and the API. See Dockerfile.
+  - name: site
     # CI deploys after the tests pass, so a push alone deploys nothing.
     github: { repo: bitcoinbrisbane/my-mates, branch: main, deploy_on_push: false }
-    source_dir: api
-    dockerfile_path: api/Dockerfile
+    dockerfile_path: Dockerfile
     http_port: 8080
     instance_count: 1
     instance_size_slug: apps-s-1vcpu-0.5gb
@@ -29,27 +29,3 @@ services:
     alerts:
       - { rule: RESTART_COUNT, operator: GREATER_THAN, value: 3, window: FIVE_MINUTES }
       - { rule: MEM_UTILIZATION, operator: GREATER_THAN, value: 85, window: TEN_MINUTES }
-
-static_sites:
-  - name: web
-    github: { repo: bitcoinbrisbane/my-mates, branch: main, deploy_on_push: false }
-    source_dir: web
-    build_command: npm ci && npm run build
-    output_dir: dist
-  - name: admin
-    github: { repo: bitcoinbrisbane/my-mates, branch: main, deploy_on_push: false }
-    source_dir: admin
-    # Served under /admin, so its files need that prefix.
-    build_command: npm ci && npm run build -- --base=/admin/
-    output_dir: dist
-
-ingress:
-  rules:
-    - match: { path: { prefix: /graphql } }
-      component: { name: api, preserve_path_prefix: true }
-    - match: { path: { prefix: /healthz } }
-      component: { name: api, preserve_path_prefix: true }
-    - match: { path: { prefix: /admin } }
-      component: { name: admin }
-    - match: { path: { prefix: / } }
-      component: { name: web }
