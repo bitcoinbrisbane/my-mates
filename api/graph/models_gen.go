@@ -141,7 +141,7 @@ type Query struct {
 }
 
 type SignIn struct {
-	// Send as `Authorization: *** Keep it in the Keychain.
+	// Send as `Authorization: Bearer <token>`. Keep it in the Keychain.
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Account   *Account  `json:"account"`
