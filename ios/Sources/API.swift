@@ -21,6 +21,8 @@ struct APIError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+private struct Body: Encodable { let query: String; let variables: [String: String] }
+
 private struct Reply<D: Decodable>: Decodable { let data: D? }
 
 private struct Problems: Decodable {
@@ -50,7 +52,6 @@ struct API {
     }
 
     private func send<T: Decodable>(_ query: String, _ variables: [String: String] = [:]) async throws -> T {
-        struct Body: Encodable { let query: String; let variables: [String: String] }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
