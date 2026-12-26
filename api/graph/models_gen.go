@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+// Who is signed in. They become a member with signUp.
+type Account struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Admin bool   `json:"admin"`
+}
+
 type Claim struct {
 	ID          string    `json:"id"`
 	MemberID    string    `json:"memberId"`
@@ -91,6 +98,13 @@ type ParkingSession struct {
 	Size  CoverSize `json:"size"`
 }
 
+// Give options to the device, then send its answer back with the id within 5 minutes. Each works once.
+type PasskeyChallenge struct {
+	ID string `json:"id"`
+	// WebAuthn options, as JSON.
+	Options string `json:"options"`
+}
+
 // A payment to a council or towing yard. Members are never paid.
 type Payment struct {
 	PaidOn      time.Time `json:"paidOn"`
@@ -124,6 +138,13 @@ type Price struct {
 }
 
 type Query struct {
+}
+
+type SignIn struct {
+	// Send as `Authorization: *** Keep it in the Keychain.
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Account   *Account  `json:"account"`
 }
 
 type SignUpInput struct {
