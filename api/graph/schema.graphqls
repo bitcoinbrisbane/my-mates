@@ -45,7 +45,7 @@ type Claim {
   sessionId: ID!
   kind: ClaimKind!
   amountCents: Int!
-  "The amount after the plan's limit."
+  "What Mates Parking pays the council or yard, after the plan's limit. Nothing is sent to the member."
   payableCents: Int!
   happenedAt: Time!
   createdAt: Time!

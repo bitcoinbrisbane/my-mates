@@ -2,6 +2,8 @@
 
 Mates Parking: tap when you park, and members share the cost if you get a fine or a tow.
 
+When a claim is approved, Mates Parking pays the council or the towing yard itself. It never sends money to members.
+
 | Folder | What it is |
 | --- | --- |
 | `ios` | iPhone app, SwiftUI. The Xcode project is made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
@@ -181,6 +183,7 @@ Large, 20 parks a month, all used, with one event every 400 parks. Payouts avera
 
 - **Passkeys in the apps.** The API has sign-up and sign-in, but the iPhone app and admin site don't use them yet. In development they send an `X-Dev-User` header, which the server ignores unless `APP_ENV=development`.
 - **Apple Pay.** Nothing takes payment.
+- **Paying fines.** Admins can approve a claim, but nothing records the fine's payment details or pays it.
 - **Sign and fine photos, reminders and the Lock Screen timer.**
 
 Prices, limits and the two claims a year are samples. They are in `api/internal/cover/cover.go`.
