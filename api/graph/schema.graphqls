@@ -145,6 +145,7 @@ type Mutation {
   changeCover(size: CoverSize!, parksPerMonth: Int!): Member!
   startParking(location: String!, moveBy: Time!): ParkingSession!
   endParking: ParkingSession!
+  "Asks Mates Parking to pay a fine. By asking, the member agrees not to dispute it, so say so before they send it."
   submitClaim(input: ClaimInput!): Claim!
   "Declining needs a reason, which the member sees."
   decideClaim(id: ID!, approve: Boolean!, reason: String): Claim! @admin

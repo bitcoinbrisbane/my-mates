@@ -56,6 +56,8 @@ export function Terms() {
         <li>A fine can be claimed once.</li>
         <li>Approved fines are paid to the council or towing yard. Money is never paid to members.</li>
       </ul>
+      <h2>If you want to dispute a fine</h2>
+      <p>By asking us to pay a fine, you agree not to dispute it. If you want to dispute it, don’t ask us to pay. If we decline your claim, you’re free to dispute the fine.</p>
       <h2>Never covered</h2>
       <ul>
         <li>Disability bays, school zones and blocked driveways.</li>
