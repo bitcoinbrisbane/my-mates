@@ -20,6 +20,35 @@ jobs:
       - run: go vet ./... && go test -race -v ./...
         working-directory: api
         env: { TEST_DATABASE_URL: "postgres://postgres:test@127.0.0.1:5432/postgres" }
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: api/go.mod, cache: false }
+      - run: make api-setup
+      - name: Start it as the VM would, then back up and restore
+        working-directory: deploy
+        run: |
+          set -eux
+          cat > .env <<EOF
+          COMPOSE_PROFILES=db
+          POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          PASSKEY_DOMAIN=mates.test
+          PASSKEY_ORIGINS=https://mates.test
+          EOF
+          docker compose up -d --build --wait || { docker compose logs; exit 1; }
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 127.0.0.1:8080/healthz
+          docker compose exec -T db psql -U mates -c "INSERT INTO accounts (name) VALUES ('Sam')"
+          file=$(./backup.sh "$RUNNER_TEMP")
+          docker compose exec -T db createdb -U mates copy
+          docker compose exec -T db pg_restore -U mates -d copy --no-owner --exit-on-error < "$file"
+          test "$(docker compose exec -T db psql -U mates -d copy -Atc 'SELECT name FROM accounts')" = Sam
+          # As with managed Postgres: no db service, a URL instead.
+          docker compose stop api
+          sed -i 's/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=/' .env
+          docker compose config --services | tee /dev/stderr | grep -qx api
+          ! docker compose config --services | grep -qx db
   sites:
     runs-on: ubuntu-latest
     strategy:

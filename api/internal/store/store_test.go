@@ -19,7 +19,7 @@ func setup(t *testing.T, size cover.Size, parks int) (*Store, *time.Time) {
 	now := time.Date(2026, 12, 24, 4, 15, 0, 0, time.UTC)
 	s := storetest.Open(t, func() time.Time { return now })
 	for _, id := range []string{"a", "b"} {
-		want(t, s.PutMember(ctx, Member{ID: id, Size: size, ParksPerMonth: parks}), nil)
+		want(t, s.PutMember(ctx, Member{ID: id, Name: id, Size: size, ParksPerMonth: parks}), nil)
 	}
 	return s, &now
 }
@@ -33,7 +33,9 @@ func want(t *testing.T, got, err error) {
 
 func TestParkingAllowance(t *testing.T) {
 	s, now := setup(t, cover.Small, 1)
-	_, err := s.StartParking(ctx, "a", "Park Road", now.Add(-time.Minute))
+	_, err := s.StartParking(ctx, "nobody", "Park Road", now.Add(time.Hour))
+	want(t, err, ErrNoCover)
+	_, err = s.StartParking(ctx, "a", "Park Road", now.Add(-time.Minute))
 	want(t, err, ErrBadTimes)
 	_, err = s.StartParking(ctx, "a", "Park Road", now.Add(time.Hour))
 	want(t, err, nil)

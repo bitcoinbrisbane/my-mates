@@ -60,13 +60,37 @@ input ClaimInput {
   happenedAt: Time!
 }
 
+type Account { id: ID! name: String! admin: Boolean! }
+
+"Pass options to the device, then send its answer back with the id within 5 minutes."
+type PasskeyChallenge {
+  id: ID!
+  "WebAuthn options, as JSON."
+  options: String!
+}
+
+type SignIn {
+  "Send as `Authorization: Bearer <token>`. Keep it in the Keychain."
+  token: String!
+  expiresAt: Time!
+  account: Account!
+}
+
 type Query {
+  "Who is signed in, or null."
+  account: Account
   plans: [Plan!]!
   me: Member!
   claims(status: ClaimStatus): [Claim!]! @admin
 }
 
 type Mutation {
+  beginSignUp(name: String!): PasskeyChallenge!
+  "response is the device's WebAuthn answer, as JSON."
+  finishSignUp(challengeId: ID!, response: String!): SignIn!
+  beginSignIn: PasskeyChallenge!
+  finishSignIn(challengeId: ID!, response: String!): SignIn!
+  signOut: Boolean!
   startParking(location: String!, moveBy: Time!): ParkingSession!
   endParking: ParkingSession!
   submitClaim(input: ClaimInput!): Claim!

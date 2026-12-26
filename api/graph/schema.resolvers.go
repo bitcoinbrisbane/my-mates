@@ -9,6 +9,38 @@ import (
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
 )
 
+// BeginSignUp is the resolver for the beginSignUp field.
+func (r *mutationResolver) BeginSignUp(ctx context.Context, name string) (*PasskeyChallenge, error) {
+	return toChallenge(r.Passkeys.BeginSignUp(ctx, name))
+}
+
+// FinishSignUp is the resolver for the finishSignUp field.
+func (r *mutationResolver) FinishSignUp(ctx context.Context, challengeID string, response string) (*SignIn, error) {
+	return toSignIn(r.Passkeys.FinishSignUp(ctx, challengeID, response))
+}
+
+// BeginSignIn is the resolver for the beginSignIn field.
+func (r *mutationResolver) BeginSignIn(ctx context.Context) (*PasskeyChallenge, error) {
+	return toChallenge(r.Passkeys.BeginSignIn(ctx))
+}
+
+// FinishSignIn is the resolver for the finishSignIn field.
+func (r *mutationResolver) FinishSignIn(ctx context.Context, challengeID string, response string) (*SignIn, error) {
+	return toSignIn(r.Passkeys.FinishSignIn(ctx, challengeID, response))
+}
+
+// SignOut is the resolver for the signOut field.
+func (r *mutationResolver) SignOut(ctx context.Context) (bool, error) {
+	u, err := auth.Current(ctx)
+	if err != nil {
+		return false, err
+	}
+	if err := r.Store.SignOut(ctx, u.Token); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // StartParking is the resolver for the startParking field.
 func (r *mutationResolver) StartParking(ctx context.Context, location string, moveBy time.Time) (*ParkingSession, error) {
 	u, err := auth.Current(ctx)
@@ -59,6 +91,15 @@ func (r *mutationResolver) DecideClaim(ctx context.Context, id string, approve b
 		return nil, err
 	}
 	return toClaim(c), nil
+}
+
+// Account is the resolver for the account field.
+func (r *queryResolver) Account(ctx context.Context) (*Account, error) {
+	u, err := auth.Current(ctx)
+	if err != nil {
+		return nil, nil
+	}
+	return &Account{ID: u.ID, Name: u.Name, Admin: u.Admin}, nil
 }
 
 // Plans is the resolver for the plans field.

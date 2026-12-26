@@ -7,6 +7,7 @@ Mates Parking: tap when you park, and members share the cost if you get a fine o
 | `ios` | iPhone app, SwiftUI. The Xcode project is made by [XcodeGen](https://github.com/yonaskolb/XcodeGen) |
 | `web` | Public website, React and TypeScript |
 | `admin` | Admin site for reviewing claims, React and TypeScript |
+| `deploy` | Runs the API and Postgres in Docker on a VM. See [its README](deploy/README.md) |
 | `api` | GraphQL API in Go, using [gqlgen](https://gqlgen.com). The schema is `api/graph/schema.graphqls` |
 
 ## The iPhone app
@@ -54,7 +55,7 @@ After the first `make api-setup`, commit `api/go.sum` and the two generated file
 
 ## Not built yet
 
-- **Passkey sign-in.** In development the apps send an `X-Dev-User` header. The server ignores it unless `APP_ENV=development`, so nobody can sign in to production yet.
+- **Passkeys in the apps.** The API has sign-up and sign-in, but the iPhone app and admin site don't use them yet. In development they send an `X-Dev-User` header, which the server ignores unless `APP_ENV=development`.
 - **Apple Pay.** Nothing takes payment.
 - **Sign and fine photos, reminders and the Lock Screen timer.**
 

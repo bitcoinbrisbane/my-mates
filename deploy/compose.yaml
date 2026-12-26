@@ -1,0 +1,27 @@
+# The VM: the API, with Postgres in Docker beside it.
+name: mates
+services:
+  db:
+    # Runs only while COMPOSE_PROFILES includes "db". No port is published, so
+    # only the API can reach it.
+    profiles: [db]
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mates
+      POSTGRES_DB: mates
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "mates"], interval: 5s, retries: 12 }
+  api:
+    build: ../api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://mates:${POSTGRES_PASSWORD:-}@db:5432/mates}
+      PASSKEY_DOMAIN: ${PASSKEY_DOMAIN:?}
+      PASSKEY_ORIGINS: ${PASSKEY_ORIGINS:?}
+      APPLE_APP_ID: ${APPLE_APP_ID:-}
+    # Local to the VM. Put a web server with HTTPS in front.
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: { db: { condition: service_healthy, required: false } }
+volumes: { db: {} }

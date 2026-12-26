@@ -16,6 +16,7 @@ import (
 
 const (
 	ErrNotFound      = usererr.Error("not found")
+	ErrNoCover       = usererr.Error("choose your cover first")
 	ErrAlreadyParked = usererr.Error("you already have a parking session running")
 	ErrNoParksLeft   = usererr.Error("no parks left this month")
 	ErrNoClaimsLeft  = usererr.Error("no claims left this year")
@@ -58,14 +59,18 @@ type Claim struct {
 }
 
 const (
-	memberCols  = `id, name, plate, size, parks_per_month`
+	memberCols  = `m.id, a.name, m.plate, m.size, m.parks_per_month`
+	fromMembers = ` FROM members m JOIN accounts a ON a.id = m.id WHERE m.id = $1`
 	sessionCols = `id, member_id, location, started_at, move_by, ended_at`
 	claimCols   = `id, member_id, session_id, kind, amount_cents, payable_cents, happened_at, created_at, status, decided_at`
 )
 
 func scanMember(r pgx.Row) (m Member, err error) {
 	err = r.Scan(&m.ID, &m.Name, &m.Plate, &m.Size, &m.ParksPerMonth)
-	return m, found(err)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNoCover
+	}
+	return m, err
 }
 
 func scanSession(r pgx.Row) (s Session, err error) {
@@ -111,23 +116,29 @@ func (s *Store) Close() { s.db.Close() }
 
 func (s *Store) Ping(ctx context.Context) error { return s.db.Ping(ctx) }
 
-// PutMember adds a member, or replaces the one with that ID.
+// PutMember adds a member and their account, or replaces the ones with that ID.
 func (s *Store) PutMember(ctx context.Context, m Member) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO members (`+memberCols+`) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, plate = excluded.plate, size = excluded.size, parks_per_month = excluded.parks_per_month`,
-		m.ID, m.Name, m.Plate, m.Size, m.ParksPerMonth)
-	return err
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, name) VALUES ($1, $2)
+			ON CONFLICT (id) DO UPDATE SET name = excluded.name`, m.ID, m.Name); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO members (id, plate, size, parks_per_month) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (id) DO UPDATE SET plate = excluded.plate, size = excluded.size, parks_per_month = excluded.parks_per_month`,
+			m.ID, m.Plate, m.Size, m.ParksPerMonth)
+		return err
+	})
 }
 
 func (s *Store) Member(ctx context.Context, id string) (Member, error) {
-	return scanMember(s.db.QueryRow(ctx, `SELECT `+memberCols+` FROM members WHERE id = $1`, id))
+	return scanMember(s.db.QueryRow(ctx, `SELECT `+memberCols+fromMembers, id))
 }
 
 // withMember runs fn in a transaction that holds the member's row, so that two
 // requests from one member can't both use the last park or claim.
 func (s *Store) withMember(ctx context.Context, id string, fn func(pgx.Tx, Member) error) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		m, err := scanMember(tx.QueryRow(ctx, `SELECT `+memberCols+` FROM members WHERE id = $1 FOR UPDATE`, id))
+		m, err := scanMember(tx.QueryRow(ctx, `SELECT `+memberCols+fromMembers+` FOR UPDATE OF m`, id))
 		if err != nil {
 			return err
 		}
