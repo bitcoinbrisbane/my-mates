@@ -52,10 +52,6 @@ These are the design mocks. The app itself is still a plain form.
 
 `api/go.sum` and the generated files in `api/graph` are committed. After `make api-setup` changes them, commit the result: CI fails when they are out of date.
 
-## Not built yet
+## What's next
 
-- **Passkey sign-in.** In development the apps send an `X-Dev-User` header. The server ignores it unless `APP_ENV=development`, so nobody can sign in to production yet.
-- **Apple Pay.** Nothing takes payment.
-- **Sign and fine photos, reminders and the Lock Screen timer.**
-
-Prices, limits and the two claims a year are samples. They are in `api/internal/cover/cover.go`.
+See the [open issues](https://github.com/bitcoinbrisbane/my-mates/issues).
