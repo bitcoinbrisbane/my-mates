@@ -190,8 +190,8 @@ func (s *Store) PutMember(ctx context.Context, m Member) error {
 	return err
 }
 
-// cleanPlate returns a plate in capitals with single spaces, as "482 MTE".
-func cleanPlate(plate string, state State) (string, error) {
+// CleanPlate returns a plate in capitals with single spaces, as "482 MTE".
+func CleanPlate(plate string, state State) (string, error) {
 	if !slices.Contains(States, state) {
 		return "", ErrBadState
 	}
@@ -226,7 +226,7 @@ func (s *Store) SignUp(ctx context.Context, m Member) (Member, error) {
 	if m.Name, err = CleanName(m.Name); err != nil {
 		return Member{}, err
 	}
-	if m.Plate, err = cleanPlate(m.Plate, m.State); err != nil {
+	if m.Plate, err = CleanPlate(m.Plate, m.State); err != nil {
 		return Member{}, err
 	}
 	if err := checkCover(m.Size, m.ParksPerMonth); err != nil {
@@ -243,7 +243,7 @@ func (s *Store) SignUp(ctx context.Context, m Member) (Member, error) {
 // SetCar changes the member's car. A session that is running, and any claim on
 // an earlier session, stays with the car that was parked.
 func (s *Store) SetCar(ctx context.Context, memberID, plate string, state State) (Member, error) {
-	plate, err := cleanPlate(plate, state)
+	plate, err := CleanPlate(plate, state)
 	if err != nil {
 		return Member{}, err
 	}

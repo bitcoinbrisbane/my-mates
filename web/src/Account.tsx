@@ -42,7 +42,7 @@ export function Account() {
 
   return (
     <article className="wrap account">
-      <h1>{session ? `G’day, ${session.name.split(' ')[0]}` : 'Your account'}</h1>
+      <h1>Your account</h1>
       {error && <p role="alert" className="error">{error}</p>}
       {body}
       {session && (
@@ -56,15 +56,18 @@ function SignedOut({ busy, run }: { busy: boolean; run: (what: () => Promise<Ses
   if (!supported()) return <p className="lead">This browser can’t use passkeys. Try a newer one, or your phone.</p>
   function join(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const name = String(new FormData(e.currentTarget).get('name'))
-    run(() => register(name))
+    const form = new FormData(e.currentTarget)
+    run(() => register(String(form.get('rego')), String(form.get('state'))))
   }
   return (
     <div className="two">
       <form className="plan" onSubmit={join}>
         <h2>New here?</h2>
         <p className="muted">Make a passkey with your face, finger or PIN. No password to remember.</p>
-        <label>Your name <input name="name" required maxLength={100} autoComplete="name" /></label>
+        <div className="row">
+          <label>Rego <input name="rego" required size={10} maxLength={12} autoCapitalize="characters" autoComplete="off" /></label>
+          <StateSelect />
+        </div>
         <button className="go" disabled={busy}>Continue with passkey</button>
       </form>
       <div className="plan">
@@ -73,6 +76,14 @@ function SignedOut({ busy, run }: { busy: boolean; run: (what: () => Promise<Ses
         <button disabled={busy} onClick={() => run(signIn)}>Sign in</button>
       </div>
     </div>
+  )
+}
+
+function StateSelect() {
+  return (
+    <label>State
+      <select name="state" defaultValue="QLD">{STATES.map((s) => <option key={s}>{s}</option>)}</select>
+    </label>
   )
 }
 
@@ -94,7 +105,8 @@ function Join({ session, onJoined }: { session: Session; onJoined: () => void })
     setError('')
     try {
       await gql('mutation($input: SignUpInput!) { signUp(input: $input) { id } }', {
-        input: { name: session.name, plate: form.get('plate'), state: form.get('state'), size, parksPerMonth: parks },
+        // Members aren't asked for a name, so the rego stands in for it.
+        input: { name: session.rego, plate: session.rego, state: session.state || form.get('state'), size, parksPerMonth: parks },
       })
       onJoined()
     } catch (e) {
@@ -106,14 +118,8 @@ function Join({ session, onJoined }: { session: Session; onJoined: () => void })
 
   return (
     <form className="join" onSubmit={join}>
-      <h2>Your car</h2>
-      <div className="row">
-        <label>Number plate <input name="plate" required maxLength={12} autoCapitalize="characters" autoComplete="off" /></label>
-        <label>State
-          <select name="state" defaultValue="QLD">{STATES.map((s) => <option key={s}>{s}</option>)}</select>
-        </label>
-      </div>
-
+      <p className="lead">Rego <strong>{session.rego}</strong>{session.state && ` (${session.state})`}</p>
+      {!session.state && <StateSelect />}
       <h2>Pick your cover</h2>
       <div className="row" role="group" aria-label="Size">
         {plans.map((p) => (
@@ -148,7 +154,7 @@ function Cover() {
   if (!member) return <p className="muted">Loading your cover…</p>
   const plan = plans?.find((p) => p.size === member.size)
   const rows = [
-    ['Car', `${member.plate} (${member.state})`],
+    ['Rego', `${member.plate} (${member.state})`],
     ['Cover', SIZES[member.size] + (plan ? `, up to ${dollars(plan.limitCents)} each time` : '')],
     ['Parks this month', `${member.parksUsed} of ${member.parksPerMonth}`],
     ['Claims this year', `${member.claimsUsed}${plan ? ` of ${plan.claimsPerYear}` : ''}`],

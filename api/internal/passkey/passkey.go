@@ -96,15 +96,17 @@ func (h *Handler) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// person is a user as the WebAuthn library wants one.
+// person is a user as the WebAuthn library wants one. Their rego is the name
+// their phone shows beside the passkey.
 type person struct {
-	ID, Name string
+	ID, Rego string
+	State    store.State
 	keys     []webauthn.Credential
 }
 
 func (p person) WebAuthnID() []byte                         { return []byte(p.ID) }
-func (p person) WebAuthnName() string                       { return p.Name }
-func (p person) WebAuthnDisplayName() string                { return p.Name }
+func (p person) WebAuthnName() string                       { return p.Rego }
+func (p person) WebAuthnDisplayName() string                { return p.Rego }
 func (p person) WebAuthnCredentials() []webauthn.Credential { return p.keys }
 
 type registration struct {
@@ -118,9 +120,10 @@ type begun struct {
 }
 
 type signedIn struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Admin bool   `json:"admin"`
+	ID    string      `json:"id"`
+	Rego  string      `json:"rego"`
+	State store.State `json:"state"` // "" for people from before regos
+	Admin bool        `json:"admin"`
 	// Member is false until they have signed up for cover.
 	Member bool `json:"member"`
 }
@@ -130,19 +133,22 @@ func (h *Handler) describe(r *http.Request, u store.User) (any, error) {
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	return signedIn{u.ID, u.Name, u.Admin, err == nil}, nil
+	return signedIn{u.ID, u.Rego, u.State, u.Admin, err == nil}, nil
 }
 
 func (h *Handler) registerBegin(_ http.ResponseWriter, r *http.Request) (any, error) {
-	var in struct{ Name string }
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		return nil, store.ErrBadName
+	var in struct {
+		Rego  string
+		State store.State
 	}
-	name, err := store.CleanName(in.Name)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		return nil, store.ErrBadPlate
+	}
+	rego, err := store.CleanPlate(in.Rego, in.State)
 	if err != nil {
 		return nil, err
 	}
-	p := person{ID: rand.Text(), Name: name}
+	p := person{ID: rand.Text(), Rego: rego, State: in.State}
 	// A passkey that the phone can offer without being told who is signing in,
 	// and that is unlocked with a face, finger or PIN.
 	options, session, err := h.wa.BeginRegistration(p, webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{
@@ -166,10 +172,10 @@ func (h *Handler) registerFinish(w http.ResponseWriter, r *http.Request) (any, e
 		log.Printf("register: %v", detail(err))
 		return nil, errRefused
 	}
-	if err := h.st.AddUser(r.Context(), reg.Person.ID, reg.Person.Name, key.ID, key); err != nil {
+	if err := h.st.AddUser(r.Context(), reg.Person.ID, reg.Person.Rego, reg.Person.State, key.ID, key); err != nil {
 		return nil, err
 	}
-	return h.signIn(w, r, store.User{ID: reg.Person.ID, Name: reg.Person.Name})
+	return h.signIn(w, r, store.User{ID: reg.Person.ID, Rego: reg.Person.Rego, State: reg.Person.State})
 }
 
 func (h *Handler) signInBegin(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -192,7 +198,7 @@ func (h *Handler) signInFinish(w http.ResponseWriter, r *http.Request) (any, err
 		if err != nil {
 			return nil, err
 		}
-		p := person{ID: u.ID, Name: u.Name, keys: make([]webauthn.Credential, len(raw))}
+		p := person{ID: u.ID, Rego: u.Rego, keys: make([]webauthn.Credential, len(raw))}
 		for i, k := range raw {
 			if err := json.Unmarshal(k, &p.keys[i]); err != nil {
 				return nil, err

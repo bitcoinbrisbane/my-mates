@@ -12,9 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// User is someone who can sign in.
+// User is someone who can sign in. They are known by the rego they signed up
+// with, which is also the label on their passkey. It stays the same if they
+// change their car later.
 type User struct {
-	ID, Name string
+	ID, Rego string
+	State    State // empty for people who signed up with a name, before regos
 	Admin    bool
 }
 
@@ -50,10 +53,10 @@ func (s *Store) TakeCeremony(ctx context.Context, id string, data any) error {
 }
 
 // AddUser adds someone with their first passkey.
-func (s *Store) AddUser(ctx context.Context, id, name string, credentialID []byte, credential any) error {
+func (s *Store) AddUser(ctx context.Context, id, rego string, state State, credentialID []byte, credential any) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		now := s.now()
-		if _, err := tx.Exec(ctx, `INSERT INTO users (id, name, created_at) VALUES ($1, $2, $3)`, id, name, now); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id, name, plate_state, created_at) VALUES ($1, $2, $3, $4)`, id, rego, state, now); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO passkeys (id, user_id, credential, created_at) VALUES ($1, $2, $3, $4)`, credentialID, id, credential, now)
@@ -81,7 +84,7 @@ func (s *Store) UsedPasskey(ctx context.Context, credentialID []byte, credential
 }
 
 func (s *Store) user(ctx context.Context, id string) (u User, err error) {
-	err = s.db.QueryRow(ctx, `SELECT id, name, EXISTS (SELECT FROM admins WHERE user_id = users.id) FROM users WHERE id = $1`, id).Scan(&u.ID, &u.Name, &u.Admin)
+	err = s.db.QueryRow(ctx, `SELECT id, name, coalesce(plate_state, ''), EXISTS (SELECT FROM admins WHERE user_id = users.id) FROM users WHERE id = $1`, id).Scan(&u.ID, &u.Rego, &u.State, &u.Admin)
 	return u, found(err)
 }
 

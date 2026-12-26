@@ -18,7 +18,6 @@ export function Privacy() {
       <p className="lead">We keep what we need to cover your parking and pay your fines, and nothing else.</p>
       <h2>What we keep</h2>
       <ul>
-        <li><strong>You:</strong> your name.</li>
         <li><strong>Your car:</strong> its number plate and the state or territory that issued it.</li>
         <li><strong>Your parking:</strong> where you told us you parked, when you started, when you had to move by and when you left.</li>
         <li><strong>Your claims:</strong> what the fine was for, who issued it, its number, the amount, when it happened and when it is due.</li>
@@ -26,6 +25,7 @@ export function Privacy() {
       </ul>
       <h2>What we don’t keep</h2>
       <ul>
+        <li>Your name. You’re known by your rego.</li>
         <li>A password. You sign in with a passkey, which stays on your phone.</li>
         <li>Your location. The app knows where you parked only because you typed it in.</li>
       </ul>

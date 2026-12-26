@@ -83,9 +83,10 @@ type phone struct {
 	key  virtualwebauthn.Credential
 }
 
-func (s site) register(name string) (p phone, cookie string) {
+// register signs up with a Queensland rego.
+func (s site) register(rego string) (p phone, cookie string) {
 	s.t.Helper()
-	id, options := s.begin("/auth/register/begin", `{"name":"`+name+`"}`)
+	id, options := s.begin("/auth/register/begin", `{"rego":"`+rego+`","state":"QLD"}`)
 	opts, err := virtualwebauthn.ParseAttestationOptions(options)
 	if err != nil {
 		s.t.Fatal(err)
@@ -93,7 +94,7 @@ func (s site) register(name string) (p phone, cookie string) {
 	p = phone{virtualwebauthn.NewAuthenticatorWithOptions(virtualwebauthn.AuthenticatorOptions{UserHandle: []byte(opts.UserID)}),
 		virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2)}
 	code, got, cookie := s.call("POST", "/auth/register/finish?id="+id, virtualwebauthn.CreateAttestationResponse(rp, p.auth, p.key, *opts), "")
-	if code != 200 || cookie == "" || !strings.Contains(got, `"name":"`+name+`"`) {
+	if code != 200 || cookie == "" || !strings.Contains(got, `"rego":"`+strings.ToUpper(rego)+`","state":"QLD"`) {
 		s.t.Fatalf("register: %d %s", code, got)
 	}
 	p.auth.AddCredential(p.key)
@@ -121,14 +122,16 @@ func TestRegisterSignInAndOut(t *testing.T) {
 	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
 	s, st := open(t, func() time.Time { return now })
 
-	code, body, _ := s.call("POST", "/auth/register/begin", `{"name":"  "}`, "")
-	s.want("no name", code, body, "a name of up to 100 characters", 400)
+	code, body, _ := s.call("POST", "/auth/register/begin", `{"rego":"482-MTE","state":"QLD"}`, "")
+	s.want("bad rego", code, body, "a number plate has 1 to 9 letters and numbers", 400)
+	code, body, _ = s.call("POST", "/auth/register/begin", `{"rego":"482 MTE","state":"QUEENSLAND"}`, "")
+	s.want("bad state", code, body, "no state or territory", 400)
 	code, body, _ = s.call("GET", "/auth/me", "", "")
 	s.want("signed out", code, body, "sign in first", 401)
 
-	kim, cookie := s.register("Kim Lee")
+	kim, cookie := s.register("482 mte")
 	code, body, _ = s.call("GET", "/auth/me", "", cookie)
-	s.want("after registering", code, body, `"name":"Kim Lee","admin":false`, 200)
+	s.want("after registering", code, body, `"rego":"482 MTE","state":"QLD","admin":false`, 200)
 	_, who, _ := s.call("GET", "/whoami", "", cookie)
 	if !strings.Contains(who, `"Admin":false`) || strings.Contains(who, `"ID":""`) {
 		t.Errorf("the API sees %s", who)
@@ -143,7 +146,7 @@ func TestRegisterSignInAndOut(t *testing.T) {
 	}
 
 	code, body, cookie = s.signIn(kim, rp)
-	s.want("sign in", code, body, `"name":"Kim Lee"`, 200)
+	s.want("sign in", code, body, `"rego":"482 MTE"`, 200)
 	if cookie == "" {
 		t.Fatal("signing in set no cookie")
 	}
@@ -167,7 +170,7 @@ func TestRegisterSignInAndOut(t *testing.T) {
 func TestRefusals(t *testing.T) {
 	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
 	s, st := open(t, func() time.Time { return now })
-	kim, _ := s.register("Kim Lee")
+	kim, _ := s.register("482 mte")
 
 	// A page on another site that talked the phone into signing.
 	code, body, cookie := s.signIn(kim, virtualwebauthn.RelyingParty{ID: "localhost", Name: "Mates Parking", Origin: "https://evil.example"})
@@ -193,7 +196,7 @@ func TestRefusals(t *testing.T) {
 	opts, _ := virtualwebauthn.ParseAssertionOptions(options)
 	answer := virtualwebauthn.CreateAssertionResponse(rp, kim.auth, kim.key, *opts)
 	code, body, _ = s.call("POST", "/auth/signin/finish?id="+id, answer, "")
-	s.want("first use", code, body, "Kim Lee", 200)
+	s.want("first use", code, body, "482 MTE", 200)
 	code, body, _ = s.call("POST", "/auth/signin/finish?id="+id, answer, "")
 	s.want("replay", code, body, "took too long", 400)
 	id, options = s.begin("/auth/signin/begin", "")
