@@ -74,3 +74,18 @@ footer { border-top: 2px solid var(--line); padding: 28px 0; }
   .top nav { display: none; }
   section.wrap, article.wrap, .band { padding-top: 52px; padding-bottom: 52px; }
 }
+
+.account { max-width: 820px; }
+.account h2 { font-size: 26px; }
+.join h2 { margin-top: 36px; }
+label { display: grid; gap: 6px; font-weight: 700; margin-bottom: 16px; }
+input, select { min-height: 48px; padding: 8px 14px; border: 3px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); font: inherit; }
+.join .row { align-items: end; gap: 12px; }
+.total { margin: 28px 0 16px; }
+.facts { margin: 24px 0; }
+.facts div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 12px 0; border-top: 2px solid var(--line); }
+.facts div:first-child { border-top: 0; padding-top: 0; }
+.facts div:last-child { padding-bottom: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 800; }
+.account > p:last-child { margin-top: 28px; }

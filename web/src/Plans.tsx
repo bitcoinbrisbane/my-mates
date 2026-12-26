@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { dollars, gql } from './api'
 
-type Plan = {
+export type Plan = {
   size: 'SMALL' | 'MEDIUM' | 'LARGE'
   limitCents: number
   claimsPerYear: number
@@ -9,7 +9,7 @@ type Plan = {
   prices: { parksPerMonth: number; priceCents: number }[]
 }
 
-const SIZES = { SMALL: 'Small', MEDIUM: 'Medium', LARGE: 'Large' }
+export const SIZES = { SMALL: 'Small', MEDIUM: 'Medium', LARGE: 'Large' }
 const KINDS = {
   EXPIRED_METER: 'Expired meter fines',
   OVERSTAY: 'Overstay fines',
@@ -20,16 +20,20 @@ const KINDS = {
 const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five']
 
 // Prices and limits come from the API, so the site can't drift from the app.
-export function Plans() {
+export function usePlans() {
   const [plans, setPlans] = useState<Plan[]>()
   const [failed, setFailed] = useState(false)
-  const [parks, setParks] = useState(20)
-
   useEffect(() => {
     gql<{ plans: Plan[] }>('{ plans { size limitCents claimsPerYear covers prices { parksPerMonth priceCents } } }')
       .then((d) => setPlans(d.plans))
       .catch(() => setFailed(true))
   }, [])
+  return { plans, failed }
+}
+
+export function Plans() {
+  const { plans, failed } = usePlans()
+  const [parks, setParks] = useState(20)
 
   if (failed) return <p role="alert" className="error">Prices didn’t load. Refresh the page to try again.</p>
   if (!plans) return <p className="muted">Loading prices…</p>

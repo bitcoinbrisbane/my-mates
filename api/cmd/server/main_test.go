@@ -31,7 +31,7 @@ func TestWhoCanSeeWhat(t *testing.T) {
 	if err := st.PutMember(context.Background(), store.Member{ID: "sam", Plate: "482 MTE", State: "QLD", Size: cover.Large, ParksPerMonth: 20}); err != nil {
 		t.Fatal(err)
 	}
-	dev, prod := routes(st, true), routes(st, false)
+	dev, prod := routes(st, true, nil), routes(st, false, nil)
 	for _, c := range []struct {
 		name               string
 		h                  http.Handler
@@ -58,7 +58,7 @@ func TestWhoCanSeeWhat(t *testing.T) {
 
 func TestDatabaseErrorsStayPrivate(t *testing.T) {
 	st := storetest.Open(t, time.Now)
-	h := routes(st, true)
+	h := routes(st, true, nil)
 	st.Close()
 	got := post(t, h, "{me{plate}}", "sam", "")
 	if !strings.Contains(got, "something went wrong") || strings.Contains(got, "pool") {
@@ -80,7 +80,7 @@ func TestClaimFromBothSides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := routes(st, true)
+	h := routes(st, true, nil)
 	submit := "mutation{submitClaim(input:{sessionId:\\\"" + p.ID + "\\\",kind:OVERSTAY,amountCents:11000,happenedAt:\\\"" +
 		time.Now().Format(time.RFC3339Nano) + "\\\",issuer:\\\"Brisbane City Council\\\",reference:\\\"QP 77\\\",dueOn:\\\"" +
 		time.Now().AddDate(0, 0, 28).Format(time.DateOnly) + "\\\"}){id reference plate daysUntilDue}}"

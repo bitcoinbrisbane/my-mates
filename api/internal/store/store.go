@@ -222,11 +222,10 @@ func checkCover(size cover.Size, parksPerMonth int) error {
 
 // SignUp makes the person with m.ID a member. They can do it once.
 func (s *Store) SignUp(ctx context.Context, m Member) (Member, error) {
-	m.Name = strings.Join(strings.Fields(m.Name), " ")
-	if m.Name == "" || utf8.RuneCountInString(m.Name) > 100 {
-		return Member{}, ErrBadName
-	}
 	var err error
+	if m.Name, err = CleanName(m.Name); err != nil {
+		return Member{}, err
+	}
 	if m.Plate, err = cleanPlate(m.Plate, m.State); err != nil {
 		return Member{}, err
 	}

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 	_ "time/tzdata"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/bitcoinbrisbane/my-mates/api/graph"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/auth"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/cover"
+	"github.com/bitcoinbrisbane/my-mates/api/internal/passkey"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/usererr"
 )
@@ -50,12 +52,26 @@ func main() {
 			log.Fatal(err)
 		}
 	}
-	log.Printf("listening on %s (development: %t)", addr, dev)
-	srv := &http.Server{Addr: addr, Handler: routes(st, dev), ReadHeaderTimeout: 5 * time.Second}
+	// Passkeys belong to a domain. In development that is localhost, with the
+	// website and admin site's own ports. Elsewhere both must be set, or nobody
+	// can sign in.
+	domain, origins := os.Getenv("PASSKEY_DOMAIN"), strings.Fields(strings.ReplaceAll(os.Getenv("PASSKEY_ORIGINS"), ",", " "))
+	if dev && domain == "" {
+		domain, origins = "localhost", []string{"http://localhost:5173", "http://localhost:5174"}
+	}
+	var pk *passkey.Handler
+	if domain != "" {
+		if pk, err = passkey.New(st, domain, origins); err != nil {
+			log.Fatal(err)
+		}
+	}
+	log.Printf("listening on %s (development: %t, passkeys for: %q)", addr, dev, domain)
+	srv := &http.Server{Addr: addr, Handler: routes(st, dev, pk), ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
-func routes(st *store.Store, dev bool) http.Handler {
+// routes takes a nil pk when passkeys are not set up.
+func routes(st *store.Store, dev bool, pk *passkey.Handler) http.Handler {
 	cfg := graph.Config{Resolvers: &graph.Resolver{Store: st}}
 	cfg.Directives.Admin = func(ctx context.Context, _ any, next graphql.Resolver) (any, error) {
 		if _, err := auth.Admin(ctx); err != nil {
@@ -72,7 +88,13 @@ func routes(st *store.Store, dev bool) http.Handler {
 		gql.Use(extension.Introspection{})
 		mux.Handle("GET /{$}", playground.Handler("Mates Parking", "/graphql"))
 	}
-	mux.Handle("POST /graphql", http.MaxBytesHandler(auth.Middleware(dev, gql), 1<<20))
+	// The development headers, when allowed, win over a session cookie.
+	api := auth.Middleware(dev, gql)
+	if pk != nil {
+		api = pk.Middleware(api)
+		pk.Routes(mux)
+	}
+	mux.Handle("POST /graphql", http.MaxBytesHandler(api, 1<<20))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := st.Ping(r.Context()); err != nil {
 			log.Print(err)

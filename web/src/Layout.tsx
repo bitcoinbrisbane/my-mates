@@ -19,6 +19,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <a href="/#how">How it works</a>
           <a href="/#prices">Prices</a>
           <a href="/#covered">What’s covered</a>
+          <a href="/account/">Your account</a>
         </nav>
       </header>
       <main>{children}</main>
