@@ -26,6 +26,10 @@ services:
     health_check: { http_path: /healthz }
     envs:
       - { key: DATABASE_URL, scope: RUN_TIME, value: "${db.DATABASE_URL}" }
+      # Nobody can sign in until these are set. Passkeys belong to this domain for
+      # good: changing it stops every one of them working.
+      # - { key: PASSKEY_DOMAIN, scope: RUN_TIME, value: "example.com.au" }
+      # - { key: APPLE_APP_ID, scope: RUN_TIME, value: "<team ID>.<bundle ID>" }
     alerts:
       - { rule: RESTART_COUNT, operator: GREATER_THAN, value: 3, window: FIVE_MINUTES }
       - { rule: MEM_UTILIZATION, operator: GREATER_THAN, value: 85, window: TEN_MINUTES }

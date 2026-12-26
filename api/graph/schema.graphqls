@@ -129,7 +129,26 @@ input PaymentInput {
   receiptNumber: String!
 }
 
+"Who is signed in. They become a member with signUp."
+type Account { id: ID! name: String! admin: Boolean! }
+
+"Give options to the device, then send its answer back with the id within 5 minutes. Each works once."
+type PasskeyChallenge {
+  id: ID!
+  "WebAuthn options, as JSON."
+  options: String!
+}
+
+type SignIn {
+  "Send as `Authorization: Bearer <token>`. Keep it in the Keychain."
+  token: String!
+  expiresAt: Time!
+  account: Account!
+}
+
 type Query {
+  "Who is signed in, or null."
+  account: Account
   plans: [Plan!]!
   me: Member!
   "The nearest due date first, with paid claims last."
@@ -137,6 +156,14 @@ type Query {
 }
 
 type Mutation {
+  "Starts making a new account and its passkey."
+  beginCreatePasskey(name: String!): PasskeyChallenge!
+  "Makes the account and signs it in. response is the device's WebAuthn answer, as JSON."
+  finishCreatePasskey(challengeId: ID!, response: String!): SignIn!
+  beginSignIn: PasskeyChallenge!
+  finishSignIn(challengeId: ID!, response: String!): SignIn!
+  "Ends this sign-in only."
+  signOut: Boolean!
   "Makes the signed-in person a member. Works once."
   signUp(input: SignUpInput!): Member!
   "Applies from the next parking session."

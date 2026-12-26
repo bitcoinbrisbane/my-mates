@@ -3,10 +3,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 	_ "time/tzdata"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/bitcoinbrisbane/my-mates/api/graph"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/auth"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/cover"
+	"github.com/bitcoinbrisbane/my-mates/api/internal/passkey"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/usererr"
 )
@@ -50,13 +53,28 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	domain, origins := os.Getenv("PASSKEY_DOMAIN"), os.Getenv("PASSKEY_ORIGINS")
+	if dev && domain == "" {
+		domain, origins = "localhost", "http://localhost:5173,http://localhost:5174"
+	}
+	var keys *passkey.Service
+	if domain == "" {
+		log.Print("PASSKEY_DOMAIN is not set, so nobody can sign in")
+	} else {
+		if origins == "" {
+			origins = "https://" + domain
+		}
+		if keys, err = passkey.New(st, domain, strings.Split(origins, ",")); err != nil {
+			log.Fatal(err)
+		}
+	}
 	log.Printf("listening on %s (development: %t)", addr, dev)
-	srv := &http.Server{Addr: addr, Handler: routes(st, dev), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: routes(st, keys, os.Getenv("APPLE_APP_ID"), dev), ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(srv.ListenAndServe())
 }
 
-func routes(st *store.Store, dev bool) http.Handler {
-	cfg := graph.Config{Resolvers: &graph.Resolver{Store: st}}
+func routes(st *store.Store, keys *passkey.Service, appleAppID string, dev bool) http.Handler {
+	cfg := graph.Config{Resolvers: &graph.Resolver{Store: st, Passkeys: keys}}
 	cfg.Directives.Admin = func(ctx context.Context, _ any, next graphql.Resolver) (any, error) {
 		if _, err := auth.Admin(ctx); err != nil {
 			return nil, err
@@ -72,7 +90,14 @@ func routes(st *store.Store, dev bool) http.Handler {
 		gql.Use(extension.Introspection{})
 		mux.Handle("GET /{$}", playground.Handler("Mates Parking", "/graphql"))
 	}
-	mux.Handle("POST /graphql", http.MaxBytesHandler(auth.Middleware(dev, gql), 1<<20))
+	mux.Handle("POST /graphql", http.MaxBytesHandler(auth.Middleware(st, dev, gql), 1<<20))
+	if appleAppID != "" {
+		// Lets the iPhone app use this domain's passkeys. The ID is <team ID>.<bundle ID>.
+		mux.HandleFunc("GET /.well-known/apple-app-site-association", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(map[string]any{"webcredentials": map[string]any{"apps": []string{appleAppID}}})
+		})
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := st.Ping(r.Context()); err != nil {
 			log.Print(err)

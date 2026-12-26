@@ -59,6 +59,15 @@ One Docker image, built by the `Dockerfile` at the top: nginx serves the website
     docker build -t my-mates .
     docker run -p 8080:8080 -e DATABASE_URL=postgres://... my-mates
 
+## Signing in
+
+People sign in with a passkey, and there are no passwords. Set `PASSKEY_DOMAIN` to the website's domain before anyone joins: passkeys belong to it, and changing it stops them all working. Until it is set, the API runs but nobody can sign in. `APPLE_APP_ID`, as `<team ID>.<bundle ID>`, lets the iPhone app use them.
+
+Admins are added by hand, once they have made an account:
+
+    SELECT id, name, created_at FROM accounts ORDER BY created_at DESC LIMIT 10;
+    UPDATE accounts SET admin = true WHERE id = '...';
+
 ## What's next
 
 See the [open issues](https://github.com/bitcoinbrisbane/my-mates/issues).

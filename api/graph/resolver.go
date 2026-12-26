@@ -4,11 +4,37 @@ import (
 	"context"
 
 	"github.com/bitcoinbrisbane/my-mates/api/internal/cover"
+	"github.com/bitcoinbrisbane/my-mates/api/internal/passkey"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
 )
 
 // Resolver is the root of the GraphQL API.
-type Resolver struct{ Store *store.Store }
+type Resolver struct {
+	Store *store.Store
+	// Passkeys is nil until the domain they belong to is set.
+	Passkeys *passkey.Service
+}
+
+func (r *Resolver) passkeys() (*passkey.Service, error) {
+	if r.Passkeys == nil {
+		return nil, passkey.ErrOff
+	}
+	return r.Passkeys, nil
+}
+
+func toChallenge(c passkey.Challenge, err error) (*PasskeyChallenge, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &PasskeyChallenge{ID: c.ID, Options: c.Options}, nil
+}
+
+func toSignIn(s passkey.Session, err error) (*SignIn, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &SignIn{Token: s.Token, ExpiresAt: s.Expires, Account: &Account{ID: s.Account.ID, Name: s.Account.Name, Admin: s.Account.Admin}}, nil
+}
 
 func toKinds(ks []cover.Kind) []ClaimKind {
 	out := make([]ClaimKind, len(ks))

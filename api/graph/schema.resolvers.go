@@ -29,6 +29,49 @@ func (r *claimResolver) History(ctx context.Context, obj *Claim) ([]*ClaimEvent,
 	return out, nil
 }
 
+func (r *mutationResolver) BeginCreatePasskey(ctx context.Context, name string) (*PasskeyChallenge, error) {
+	keys, err := r.passkeys()
+	if err != nil {
+		return nil, err
+	}
+	return toChallenge(keys.BeginCreate(ctx, name))
+}
+
+func (r *mutationResolver) FinishCreatePasskey(ctx context.Context, challengeID string, response string) (*SignIn, error) {
+	keys, err := r.passkeys()
+	if err != nil {
+		return nil, err
+	}
+	return toSignIn(keys.FinishCreate(ctx, challengeID, response))
+}
+
+func (r *mutationResolver) BeginSignIn(ctx context.Context) (*PasskeyChallenge, error) {
+	keys, err := r.passkeys()
+	if err != nil {
+		return nil, err
+	}
+	return toChallenge(keys.BeginSignIn(ctx))
+}
+
+func (r *mutationResolver) FinishSignIn(ctx context.Context, challengeID string, response string) (*SignIn, error) {
+	keys, err := r.passkeys()
+	if err != nil {
+		return nil, err
+	}
+	return toSignIn(keys.FinishSignIn(ctx, challengeID, response))
+}
+
+func (r *mutationResolver) SignOut(ctx context.Context) (bool, error) {
+	u, err := auth.Current(ctx)
+	if err != nil {
+		return false, err
+	}
+	if err := r.Store.SignOut(ctx, u.Token); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (r *mutationResolver) SignUp(ctx context.Context, input SignUpInput) (*Member, error) {
 	u, err := auth.Current(ctx)
 	if err != nil {
@@ -124,6 +167,14 @@ func (r *mutationResolver) RecordPayment(ctx context.Context, input PaymentInput
 		return nil, err
 	}
 	return r.toClaim(c), nil
+}
+
+func (r *queryResolver) Account(ctx context.Context) (*Account, error) {
+	u, err := auth.Current(ctx)
+	if err != nil {
+		return nil, nil
+	}
+	return &Account{ID: u.ID, Name: u.Name, Admin: u.Admin}, nil
 }
 
 // Plans is the resolver for the plans field.
