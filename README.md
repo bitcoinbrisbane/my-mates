@@ -52,6 +52,10 @@ These are the design mocks. The app itself is still a plain form.
 
 `api/go.sum` and the generated files in `api/graph` are committed. After `make api-setup` changes them, commit the result: CI fails when they are out of date.
 
+## Hosting
+
+DigitalOcean App Platform in Sydney, described by `.do/app.yaml`: the API from `api/Dockerfile`, the website at `/`, the admin site at `/admin` and a Postgres database. CI deploys `main` after every job passes.
+
 ## What's next
 
 See the [open issues](https://github.com/bitcoinbrisbane/my-mates/issues).

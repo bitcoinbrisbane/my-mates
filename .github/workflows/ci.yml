@@ -45,3 +45,15 @@ jobs:
         run: |
           id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcodebuild test -project MatesParking.xcodeproj -scheme MatesParking -destination "id=$id" CODE_SIGNING_ALLOWED=NO
+  # Deploys main once everything above has passed. It is skipped until the
+  # repository has the DO_APP_ID variable; it also needs the
+  # DIGITALOCEAN_ACCESS_TOKEN secret.
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.DO_APP_ID != ''
+    needs: [api, sites, ios]
+    runs-on: ubuntu-latest
+    concurrency: deploy
+    steps:
+      - uses: digitalocean/action-doctl@v2
+        with: { token: "${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}" }
+      - run: doctl apps create-deployment "${{ vars.DO_APP_ID }}" --wait
