@@ -46,7 +46,7 @@ func main() {
 		log.Fatal(err)
 	}
 	if dev {
-		if err := st.PutMember(ctx, store.Member{ID: "sam", Name: "Sam Taylor", Plate: "482 MTE", Size: cover.Large, ParksPerMonth: 20}); err != nil {
+		if err := st.PutMember(ctx, store.Member{ID: "sam", Name: "Sam Taylor", Plate: "482 MTE", State: "QLD", Size: cover.Large, ParksPerMonth: 20}); err != nil {
 			log.Fatal(err)
 		}
 	}

@@ -5,6 +5,8 @@ directive @admin on FIELD_DEFINITION
 scalar Time
 
 enum CoverSize { SMALL MEDIUM LARGE }
+"The state or territory that issued a number plate."
+enum State { ACT NSW NT QLD SA TAS VIC WA }
 enum ClaimKind { EXPIRED_METER OVERSTAY LOADING_ZONE NO_STOPPING TOWING }
 enum ClaimStatus { PENDING APPROVED DECLINED }
 
@@ -23,6 +25,7 @@ type Member {
   id: ID!
   name: String!
   plate: String!
+  state: State!
   size: CoverSize!
   parksPerMonth: Int!
   parksUsed: Int!
@@ -37,6 +40,10 @@ type ParkingSession {
   startedAt: Time!
   moveBy: Time!
   endedAt: Time
+  "The car and cover this session started with. A claim on it uses these, whatever the member has changed since."
+  plate: String!
+  state: State!
+  size: CoverSize!
 }
 
 type Claim {
@@ -51,6 +58,18 @@ type Claim {
   createdAt: Time!
   status: ClaimStatus!
   decidedAt: Time
+  "The car that was parked, to check against the fine."
+  plate: String!
+  state: State!
+}
+
+input SignUpInput {
+  name: String!
+  plate: String!
+  state: State!
+  size: CoverSize!
+  "One of the plan's prices."
+  parksPerMonth: Int!
 }
 
 input ClaimInput {
@@ -67,6 +86,12 @@ type Query {
 }
 
 type Mutation {
+  "Makes the signed-in person a member. Works once."
+  signUp(input: SignUpInput!): Member!
+  "Applies from the next parking session."
+  setCar(plate: String!, state: State!): Member!
+  "The parks allowance changes straight away. The size applies from the next parking session, so it can't be raised after a fine."
+  changeCover(size: CoverSize!, parksPerMonth: Int!): Member!
   startParking(location: String!, moveBy: Time!): ParkingSession!
   endParking: ParkingSession!
   submitClaim(input: ClaimInput!): Claim!

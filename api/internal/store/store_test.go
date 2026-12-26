@@ -19,7 +19,7 @@ func setup(t *testing.T, size cover.Size, parks int) (*Store, *time.Time) {
 	now := time.Date(2026, 12, 24, 4, 15, 0, 0, time.UTC)
 	s := storetest.Open(t, func() time.Time { return now })
 	for _, id := range []string{"a", "b"} {
-		want(t, s.PutMember(ctx, Member{ID: id, Size: size, ParksPerMonth: parks}), nil)
+		want(t, s.PutMember(ctx, Member{ID: id, State: "QLD", Size: size, ParksPerMonth: parks}), nil)
 	}
 	return s, &now
 }
@@ -119,5 +119,73 @@ func TestAtTheSameTime(t *testing.T) {
 	want(t, err, nil)
 	if n := count(ErrNoClaimsLeft, func() error { _, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, happened); return err }); n != cover.ClaimsPerYear {
 		t.Errorf("%d claims accepted, want %d", n, cover.ClaimsPerYear)
+	}
+}
+
+func TestSignUp(t *testing.T) {
+	s, _ := setup(t, cover.Small, 10)
+	ok := Member{ID: "c", Name: "  Kim   Lee ", Plate: " 482  mte ", State: "QLD", Size: cover.Medium, ParksPerMonth: 20}
+	for _, c := range []struct {
+		change func(*Member)
+		err    error
+	}{
+		{func(m *Member) { m.Name = " " }, ErrBadName},
+		{func(m *Member) { m.Plate = "482-MTE" }, ErrBadPlate},
+		{func(m *Member) { m.Plate = "ABCDE12345" }, ErrBadPlate},
+		{func(m *Member) { m.State = "QUEENSLAND" }, ErrBadState},
+		{func(m *Member) { m.Size = "HUGE" }, cover.ErrUnknownPlan},
+		{func(m *Member) { m.ParksPerMonth = 15 }, cover.ErrUnknownPlan},
+	} {
+		m := ok
+		c.change(&m)
+		_, err := s.SignUp(ctx, m)
+		want(t, err, c.err)
+	}
+	m, err := s.SignUp(ctx, ok)
+	want(t, err, nil)
+	if m.Name != "Kim Lee" || m.Plate != "482 MTE" {
+		t.Fatalf("got %q with plate %q", m.Name, m.Plate)
+	}
+	_, err = s.SignUp(ctx, ok)
+	want(t, err, ErrAlreadyMember)
+}
+
+// A claim is judged on the car and cover its session started with.
+func TestChangesAfterParking(t *testing.T) {
+	s, now := setup(t, cover.Small, 10)
+	_, err := s.SetCar(ctx, "a", "111 AAA", "QLD")
+	want(t, err, nil)
+	p, err := s.StartParking(ctx, "a", "Park Road", now.Add(time.Hour))
+	want(t, err, nil)
+	*now = now.Add(2 * time.Hour)
+
+	_, err = s.ChangeCover(ctx, "a", cover.Large, 15)
+	want(t, err, cover.ErrUnknownPlan)
+	_, err = s.ChangeCover(ctx, "nobody", cover.Large, 40)
+	want(t, err, ErrNotFound)
+	m, err := s.ChangeCover(ctx, "a", cover.Large, 40)
+	want(t, err, nil)
+	_, err = s.SetCar(ctx, "a", "999 zzz", "NSW")
+	want(t, err, nil)
+	if m.Size != cover.Large || m.ParksPerMonth != 40 {
+		t.Fatalf("cover is %s with %d parks", m.Size, m.ParksPerMonth)
+	}
+
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 600_00, *now)
+	want(t, err, ErrNotCovered) // the session started on Small
+	c, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 600_00, *now)
+	want(t, err, nil)
+	if c.PayableCents != 150_00 || c.Plate != "111 AAA" || c.State != "QLD" {
+		t.Fatalf("claim pays %d for %s %s, want the Small limit and the car that was parked", c.PayableCents, c.Plate, c.State)
+	}
+
+	_, err = s.EndParking(ctx, "a")
+	want(t, err, nil)
+	p, err = s.StartParking(ctx, "a", "Park Road", now.Add(time.Hour))
+	want(t, err, nil)
+	c, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 600_00, *now)
+	want(t, err, nil)
+	if c.PayableCents != 600_00 || c.Plate != "999 ZZZ" || c.State != "NSW" {
+		t.Fatalf("claim pays %d for %s %s, want the new car and cover", c.PayableCents, c.Plate, c.State)
 	}
 }

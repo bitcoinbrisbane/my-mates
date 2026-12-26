@@ -47,7 +47,9 @@ type ComplexityRoot struct {
 		Kind         func(childComplexity int) int
 		MemberID     func(childComplexity int) int
 		PayableCents func(childComplexity int) int
+		Plate        func(childComplexity int) int
 		SessionID    func(childComplexity int) int
+		State        func(childComplexity int) int
 		Status       func(childComplexity int) int
 	}
 
@@ -61,11 +63,15 @@ type ComplexityRoot struct {
 		ParksUsed     func(childComplexity int) int
 		Plate         func(childComplexity int) int
 		Size          func(childComplexity int) int
+		State         func(childComplexity int) int
 	}
 
 	Mutation struct {
+		ChangeCover  func(childComplexity int, size CoverSize, parksPerMonth int) int
 		DecideClaim  func(childComplexity int, id string, approve bool) int
 		EndParking   func(childComplexity int) int
+		SetCar       func(childComplexity int, plate string, state State) int
+		SignUp       func(childComplexity int, input SignUpInput) int
 		StartParking func(childComplexity int, location string, moveBy time.Time) int
 		SubmitClaim  func(childComplexity int, input ClaimInput) int
 	}
@@ -75,7 +81,10 @@ type ComplexityRoot struct {
 		ID        func(childComplexity int) int
 		Location  func(childComplexity int) int
 		MoveBy    func(childComplexity int) int
+		Plate     func(childComplexity int) int
+		Size      func(childComplexity int) int
 		StartedAt func(childComplexity int) int
+		State     func(childComplexity int) int
 	}
 
 	Plan struct {
@@ -103,6 +112,9 @@ type ComplexityRoot struct {
 // region    ************************** generated!.gotpl **************************
 
 type MutationResolver interface {
+	SignUp(ctx context.Context, input SignUpInput) (*Member, error)
+	SetCar(ctx context.Context, plate string, state State) (*Member, error)
+	ChangeCover(ctx context.Context, size CoverSize, parksPerMonth int) (*Member, error)
 	StartParking(ctx context.Context, location string, moveBy time.Time) (*ParkingSession, error)
 	EndParking(ctx context.Context) (*ParkingSession, error)
 	SubmitClaim(ctx context.Context, input ClaimInput) (*Claim, error)
@@ -180,12 +192,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Claim.PayableCents(childComplexity), true
+	case "Claim.plate":
+		if e.ComplexityRoot.Claim.Plate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Claim.Plate(childComplexity), true
 	case "Claim.sessionId":
 		if e.ComplexityRoot.Claim.SessionID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Claim.SessionID(childComplexity), true
+	case "Claim.state":
+		if e.ComplexityRoot.Claim.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Claim.State(childComplexity), true
 	case "Claim.status":
 		if e.ComplexityRoot.Claim.Status == nil {
 			break
@@ -247,7 +271,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Member.Size(childComplexity), true
+	case "Member.state":
+		if e.ComplexityRoot.Member.State == nil {
+			break
+		}
 
+		return e.ComplexityRoot.Member.State(childComplexity), true
+
+	case "Mutation.changeCover":
+		if e.ComplexityRoot.Mutation.ChangeCover == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_changeCover_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ChangeCover(childComplexity, args["size"].(CoverSize), args["parksPerMonth"].(int)), true
 	case "Mutation.decideClaim":
 		if e.ComplexityRoot.Mutation.DecideClaim == nil {
 			break
@@ -265,6 +306,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.EndParking(childComplexity), true
+	case "Mutation.setCar":
+		if e.ComplexityRoot.Mutation.SetCar == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setCar_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetCar(childComplexity, args["plate"].(string), args["state"].(State)), true
+	case "Mutation.signUp":
+		if e.ComplexityRoot.Mutation.SignUp == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_signUp_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SignUp(childComplexity, args["input"].(SignUpInput)), true
 	case "Mutation.startParking":
 		if e.ComplexityRoot.Mutation.StartParking == nil {
 			break
@@ -312,12 +375,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ParkingSession.MoveBy(childComplexity), true
+	case "ParkingSession.plate":
+		if e.ComplexityRoot.ParkingSession.Plate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ParkingSession.Plate(childComplexity), true
+	case "ParkingSession.size":
+		if e.ComplexityRoot.ParkingSession.Size == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ParkingSession.Size(childComplexity), true
 	case "ParkingSession.startedAt":
 		if e.ComplexityRoot.ParkingSession.StartedAt == nil {
 			break
 		}
 
 		return e.ComplexityRoot.ParkingSession.StartedAt(childComplexity), true
+	case "ParkingSession.state":
+		if e.ComplexityRoot.ParkingSession.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ParkingSession.State(childComplexity), true
 
 	case "Plan.claimsPerYear":
 		if e.ComplexityRoot.Plan.ClaimsPerYear == nil {
@@ -398,6 +479,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("ClaimInput", ec.unmarshalInputClaimInput),
+			graphql.NewInputUnmarshaler("SignUpInput", ec.unmarshalInputSignUpInput),
 		)
 	}
 	first := true
@@ -515,6 +597,10 @@ func (ec *executionContext) childFields_Claim(ctx context.Context, field graphql
 		return ec.fieldContext_Claim_status(ctx, field)
 	case "decidedAt":
 		return ec.fieldContext_Claim_decidedAt(ctx, field)
+	case "plate":
+		return ec.fieldContext_Claim_plate(ctx, field)
+	case "state":
+		return ec.fieldContext_Claim_state(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Claim", field.Name)
 }
@@ -527,6 +613,8 @@ func (ec *executionContext) childFields_Member(ctx context.Context, field graphq
 		return ec.fieldContext_Member_name(ctx, field)
 	case "plate":
 		return ec.fieldContext_Member_plate(ctx, field)
+	case "state":
+		return ec.fieldContext_Member_state(ctx, field)
 	case "size":
 		return ec.fieldContext_Member_size(ctx, field)
 	case "parksPerMonth":
@@ -555,6 +643,12 @@ func (ec *executionContext) childFields_ParkingSession(ctx context.Context, fiel
 		return ec.fieldContext_ParkingSession_moveBy(ctx, field)
 	case "endedAt":
 		return ec.fieldContext_ParkingSession_endedAt(ctx, field)
+	case "plate":
+		return ec.fieldContext_ParkingSession_plate(ctx, field)
+	case "state":
+		return ec.fieldContext_ParkingSession_state(ctx, field)
+	case "size":
+		return ec.fieldContext_ParkingSession_size(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ParkingSession", field.Name)
 }
@@ -701,6 +795,28 @@ func (ec *executionContext) childFields___Type(ctx context.Context, field graphq
 
 // region    ***************************** args.gotpl *****************************
 
+func (ec *executionContext) field_Mutation_changeCover_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "size",
+		func(ctx context.Context, v any) (CoverSize, error) {
+			return ec.unmarshalNCoverSize2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐCoverSize(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["size"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "parksPerMonth",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["parksPerMonth"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_decideClaim_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -720,6 +836,42 @@ func (ec *executionContext) field_Mutation_decideClaim_args(ctx context.Context,
 		return nil, err
 	}
 	args["approve"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setCar_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "plate",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["plate"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "state",
+		func(ctx context.Context, v any) (State, error) {
+			return ec.unmarshalNState2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐState(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["state"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_signUp_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (SignUpInput, error) {
+			return ec.unmarshalNSignUpInput2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐSignUpInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
 	return args, nil
 }
 
@@ -1091,6 +1243,52 @@ func (ec *executionContext) fieldContext_Claim_decidedAt(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Claim", field, false, false, "Time")
 }
 
+func (ec *executionContext) _Claim_plate(ctx context.Context, field graphql.CollectedField, obj *Claim) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Claim_plate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Plate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Claim_plate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Claim", field, false, false, "String")
+}
+
+func (ec *executionContext) _Claim_state(ctx context.Context, field graphql.CollectedField, obj *Claim) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Claim_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v State) graphql.Marshaler {
+			return ec.marshalNState2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Claim_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Claim", field, false, false, "State")
+}
+
 func (ec *executionContext) _Member_id(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1158,6 +1356,29 @@ func (ec *executionContext) _Member_plate(ctx context.Context, field graphql.Col
 }
 func (ec *executionContext) fieldContext_Member_plate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Member", field, false, false, "String")
+}
+
+func (ec *executionContext) _Member_state(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Member_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v State) graphql.Marshaler {
+			return ec.marshalNState2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Member_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Member", field, false, false, "State")
 }
 
 func (ec *executionContext) _Member_size(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
@@ -1312,6 +1533,138 @@ func (ec *executionContext) fieldContext_Member_claims(_ context.Context, field 
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Claim(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_signUp(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_signUp(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SignUp(ctx, fc.Args["input"].(SignUpInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Member) graphql.Marshaler {
+			return ec.marshalNMember2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐMember(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_signUp(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Member(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_signUp_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setCar(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setCar(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetCar(ctx, fc.Args["plate"].(string), fc.Args["state"].(State))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Member) graphql.Marshaler {
+			return ec.marshalNMember2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐMember(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setCar(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Member(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setCar_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_changeCover(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_changeCover(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ChangeCover(ctx, fc.Args["size"].(CoverSize), fc.Args["parksPerMonth"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Member) graphql.Marshaler {
+			return ec.marshalNMember2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐMember(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_changeCover(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Member(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_changeCover_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -1606,6 +1959,75 @@ func (ec *executionContext) _ParkingSession_endedAt(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_ParkingSession_endedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ParkingSession", field, false, false, "Time")
+}
+
+func (ec *executionContext) _ParkingSession_plate(ctx context.Context, field graphql.CollectedField, obj *ParkingSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ParkingSession_plate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Plate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ParkingSession_plate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ParkingSession", field, false, false, "String")
+}
+
+func (ec *executionContext) _ParkingSession_state(ctx context.Context, field graphql.CollectedField, obj *ParkingSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ParkingSession_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v State) graphql.Marshaler {
+			return ec.marshalNState2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ParkingSession_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ParkingSession", field, false, false, "State")
+}
+
+func (ec *executionContext) _ParkingSession_size(ctx context.Context, field graphql.CollectedField, obj *ParkingSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ParkingSession_size(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Size, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v CoverSize) graphql.Marshaler {
+			return ec.marshalNCoverSize2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐCoverSize(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ParkingSession_size(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ParkingSession", field, false, false, "CoverSize")
 }
 
 func (ec *executionContext) _Plan_size(ctx context.Context, field graphql.CollectedField, obj *Plan) (ret graphql.Marshaler) {
@@ -3111,6 +3533,76 @@ func UnmarshalClaimInput(ctx context.Context, raw any) (ClaimInput, error) {
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputSignUpInput(ctx context.Context, obj any) (SignUpInput, error) {
+	var it SignUpInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "plate", "state", "size", "parksPerMonth"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "plate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("plate"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Plate = data
+		case "state":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("state"))
+			data, err := ec.unmarshalNState2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐState(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.State = data
+		case "size":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("size"))
+			data, err := ec.unmarshalNCoverSize2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐCoverSize(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Size = data
+		case "parksPerMonth":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("parksPerMonth"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ParksPerMonth = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalSignUpInput unmarshals raw into the SignUpInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalSignUpInput(ctx context.Context, raw any) (SignUpInput, error) {
+	var out SignUpInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "SignUpInput", raw, &out)
+	return out, err
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -3180,6 +3672,16 @@ func (ec *executionContext) _Claim(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "plate":
+			out.Values[i] = ec._Claim_plate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._Claim_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -3220,6 +3722,11 @@ func (ec *executionContext) _Member(ctx context.Context, sel ast.SelectionSet, o
 			}
 		case "plate":
 			out.Values[i] = ec._Member_plate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._Member_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -3289,6 +3796,27 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Mutation")
+		case "signUp":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_signUp(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setCar":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setCar(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "changeCover":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_changeCover(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "startParking":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_startParking(ctx, field)
@@ -3368,6 +3896,21 @@ func (ec *executionContext) _ParkingSession(ctx context.Context, sel ast.Selecti
 		case "endedAt":
 			out.Values[i] = ec._ParkingSession_endedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "plate":
+			out.Values[i] = ec._ParkingSession_plate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._ParkingSession_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "size":
+			out.Values[i] = ec._ParkingSession_size(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -4101,6 +4644,21 @@ func (ec *executionContext) marshalNPrice2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmy
 		return graphql.Null
 	}
 	return ec._Price(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSignUpInput2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐSignUpInput(ctx context.Context, v any) (SignUpInput, error) {
+	res, err := ec.unmarshalInputSignUpInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNState2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐState(ctx context.Context, v any) (State, error) {
+	var res State
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNState2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐState(ctx context.Context, sel ast.SelectionSet, v State) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNString2string(ctx context.Context, v any) (string, error) {

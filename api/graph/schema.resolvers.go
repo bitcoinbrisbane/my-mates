@@ -14,6 +14,34 @@ import (
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
 )
 
+func (r *mutationResolver) SignUp(ctx context.Context, input SignUpInput) (*Member, error) {
+	u, err := auth.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := r.Store.SignUp(ctx, store.Member{ID: u.ID, Name: input.Name, Plate: input.Plate, State: store.State(input.State),
+		Size: cover.Size(input.Size), ParksPerMonth: input.ParksPerMonth})
+	return r.member(ctx, m, err)
+}
+
+func (r *mutationResolver) SetCar(ctx context.Context, plate string, state State) (*Member, error) {
+	u, err := auth.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := r.Store.SetCar(ctx, u.ID, plate, store.State(state))
+	return r.member(ctx, m, err)
+}
+
+func (r *mutationResolver) ChangeCover(ctx context.Context, size CoverSize, parksPerMonth int) (*Member, error) {
+	u, err := auth.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := r.Store.ChangeCover(ctx, u.ID, cover.Size(size), parksPerMonth)
+	return r.member(ctx, m, err)
+}
+
 // StartParking is the resolver for the startParking field.
 func (r *mutationResolver) StartParking(ctx context.Context, location string, moveBy time.Time) (*ParkingSession, error) {
 	u, err := auth.Current(ctx)
@@ -90,27 +118,7 @@ func (r *queryResolver) Me(ctx context.Context) (*Member, error) {
 		return nil, err
 	}
 	m, err := r.Store.Member(ctx, u.ID)
-	if err != nil {
-		return nil, err
-	}
-	parks, err := r.Store.ParksUsed(ctx, m.ID)
-	if err != nil {
-		return nil, err
-	}
-	used, err := r.Store.ClaimsUsed(ctx, m.ID)
-	if err != nil {
-		return nil, err
-	}
-	parked, err := r.Store.Active(ctx, m.ID)
-	if err != nil {
-		return nil, err
-	}
-	claims, err := r.Store.Claims(ctx, m.ID, "")
-	if err != nil {
-		return nil, err
-	}
-	return &Member{ID: m.ID, Name: m.Name, Plate: m.Plate, Size: CoverSize(m.Size), ParksPerMonth: m.ParksPerMonth,
-		ParksUsed: parks, ClaimsUsed: used, ActiveParking: toSession(parked), Claims: toClaims(claims)}, nil
+	return r.member(ctx, m, err)
 }
 
 // Claims is the resolver for the claims field.

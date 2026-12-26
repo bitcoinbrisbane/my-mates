@@ -22,6 +22,9 @@ type Claim struct {
 	CreatedAt    time.Time   `json:"createdAt"`
 	Status       ClaimStatus `json:"status"`
 	DecidedAt    *time.Time  `json:"decidedAt,omitempty"`
+	// The car that was parked, to check against the fine.
+	Plate string `json:"plate"`
+	State State  `json:"state"`
 }
 
 type ClaimInput struct {
@@ -35,6 +38,7 @@ type Member struct {
 	ID            string          `json:"id"`
 	Name          string          `json:"name"`
 	Plate         string          `json:"plate"`
+	State         State           `json:"state"`
 	Size          CoverSize       `json:"size"`
 	ParksPerMonth int             `json:"parksPerMonth"`
 	ParksUsed     int             `json:"parksUsed"`
@@ -52,6 +56,10 @@ type ParkingSession struct {
 	StartedAt time.Time  `json:"startedAt"`
 	MoveBy    time.Time  `json:"moveBy"`
 	EndedAt   *time.Time `json:"endedAt,omitempty"`
+	// The car and cover this session started with. A claim on it uses these, whatever the member has changed since.
+	Plate string    `json:"plate"`
+	State State     `json:"state"`
+	Size  CoverSize `json:"size"`
 }
 
 type Plan struct {
@@ -69,6 +77,15 @@ type Price struct {
 }
 
 type Query struct {
+}
+
+type SignUpInput struct {
+	Name  string    `json:"name"`
+	Plate string    `json:"plate"`
+	State State     `json:"state"`
+	Size  CoverSize `json:"size"`
+	// One of the plan's prices.
+	ParksPerMonth int `json:"parksPerMonth"`
 }
 
 type ClaimKind string
@@ -241,6 +258,74 @@ func (e *CoverSize) UnmarshalJSON(b []byte) error {
 }
 
 func (e CoverSize) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The state or territory that issued a number plate.
+type State string
+
+const (
+	StateAct State = "ACT"
+	StateNsw State = "NSW"
+	StateNt  State = "NT"
+	StateQld State = "QLD"
+	StateSa  State = "SA"
+	StateTas State = "TAS"
+	StateVic State = "VIC"
+	StateWa  State = "WA"
+)
+
+var AllState = []State{
+	StateAct,
+	StateNsw,
+	StateNt,
+	StateQld,
+	StateSa,
+	StateTas,
+	StateVic,
+	StateWa,
+}
+
+func (e State) IsValid() bool {
+	switch e {
+	case StateAct, StateNsw, StateNt, StateQld, StateSa, StateTas, StateVic, StateWa:
+		return true
+	}
+	return false
+}
+
+func (e State) String() string {
+	return string(e)
+}
+
+func (e *State) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = State(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid State", str)
+	}
+	return nil
+}
+
+func (e State) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *State) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e State) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

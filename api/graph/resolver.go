@@ -1,6 +1,8 @@
 package graph
 
 import (
+	"context"
+
 	"github.com/bitcoinbrisbane/my-mates/api/internal/cover"
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
 )
@@ -20,13 +22,14 @@ func toSession(s *store.Session) *ParkingSession {
 	if s == nil {
 		return nil
 	}
-	return &ParkingSession{ID: s.ID, Location: s.Location, StartedAt: s.StartedAt, MoveBy: s.MoveBy, EndedAt: s.EndedAt}
+	return &ParkingSession{ID: s.ID, Location: s.Location, StartedAt: s.StartedAt, MoveBy: s.MoveBy, EndedAt: s.EndedAt,
+		Plate: s.Plate, State: State(s.State), Size: CoverSize(s.Size)}
 }
 
 func toClaim(c store.Claim) *Claim {
 	return &Claim{ID: c.ID, MemberID: c.MemberID, SessionID: c.SessionID, Kind: ClaimKind(c.Kind),
 		AmountCents: c.AmountCents, PayableCents: c.PayableCents, HappenedAt: c.HappenedAt,
-		CreatedAt: c.CreatedAt, Status: ClaimStatus(c.Status), DecidedAt: c.DecidedAt}
+		CreatedAt: c.CreatedAt, Status: ClaimStatus(c.Status), DecidedAt: c.DecidedAt, Plate: c.Plate, State: State(c.State)}
 }
 
 func toClaims(cs []store.Claim) []*Claim {
@@ -35,4 +38,29 @@ func toClaims(cs []store.Claim) []*Claim {
 		out[i] = toClaim(c)
 	}
 	return out
+}
+
+// member adds what the member has used, their running session and their claims.
+func (r *Resolver) member(ctx context.Context, m store.Member, err error) (*Member, error) {
+	if err != nil {
+		return nil, err
+	}
+	parks, err := r.Store.ParksUsed(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	used, err := r.Store.ClaimsUsed(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	parked, err := r.Store.Active(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	claims, err := r.Store.Claims(ctx, m.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	return &Member{ID: m.ID, Name: m.Name, Plate: m.Plate, State: State(m.State), Size: CoverSize(m.Size), ParksPerMonth: m.ParksPerMonth,
+		ParksUsed: parks, ClaimsUsed: used, ActiveParking: toSession(parked), Claims: toClaims(claims)}, nil
 }

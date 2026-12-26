@@ -28,7 +28,7 @@ func post(t *testing.T, h http.Handler, query, user, admin string) string {
 
 func TestWhoCanSeeWhat(t *testing.T) {
 	st := storetest.Open(t, time.Now)
-	if err := st.PutMember(context.Background(), store.Member{ID: "sam", Plate: "482 MTE", Size: cover.Large, ParksPerMonth: 20}); err != nil {
+	if err := st.PutMember(context.Background(), store.Member{ID: "sam", Plate: "482 MTE", State: "QLD", Size: cover.Large, ParksPerMonth: 20}); err != nil {
 		t.Fatal(err)
 	}
 	dev, prod := routes(st, true), routes(st, false)
@@ -43,6 +43,11 @@ func TestWhoCanSeeWhat(t *testing.T) {
 		{"signed out", dev, "{me{plate}}", "", "", "sign in first"},
 		{"member asks for the claims queue", dev, "{claims{id}}", "sam", "", "admins only"},
 		{"admin", dev, "{claims{id}}", "alex", "true", `"claims":[]`},
+		{"sign up", dev, "mutation{signUp(input:{name:\\\"Kim\\\",plate:\\\"1 kim\\\",state:NSW,size:SMALL,parksPerMonth:10}){plate state claimsUsed}}", "kim", "", `"plate":"1 KIM","state":"NSW","claimsUsed":0`},
+		{"sign up signed out", dev, "mutation{signUp(input:{name:\\\"Kim\\\",plate:\\\"1 kim\\\",state:NSW,size:SMALL,parksPerMonth:10}){id}}", "", "", "sign in first"},
+		{"change car", dev, "mutation{setCar(plate:\\\"77 abc\\\",state:VIC){plate state}}", "kim", "", `"plate":"77 ABC","state":"VIC"`},
+		{"change cover", dev, "mutation{changeCover(size:LARGE,parksPerMonth:40){size parksPerMonth}}", "kim", "", `"size":"LARGE","parksPerMonth":40`},
+		{"no such price", dev, "mutation{changeCover(size:LARGE,parksPerMonth:41){size}}", "kim", "", "no plan with that size"},
 		{"development headers do nothing in production", prod, "{claims{id}}", "alex", "true", "sign in first"},
 	} {
 		if got := post(t, c.h, c.query, c.user, c.admin); !strings.Contains(got, c.want) {
