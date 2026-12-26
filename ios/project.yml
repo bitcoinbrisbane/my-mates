@@ -1,0 +1,28 @@
+name: MatesParking
+options:
+  bundleIdPrefix: com.example.matesparking # change to your own before signing
+  deploymentTarget: { iOS: "17.0" }
+targets:
+  MatesParking:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Mates Parking
+        UILaunchScreen: {}
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+    settings:
+      base: { TARGETED_DEVICE_FAMILY: "1", SWIFT_VERSION: "5.0" }
+  MatesParkingTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: MatesParking }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, SWIFT_VERSION: "5.0" }
+schemes:
+  MatesParking:
+    build: { targets: { MatesParking: all, MatesParkingTests: [test] } }
+    test: { targets: [MatesParkingTests] }

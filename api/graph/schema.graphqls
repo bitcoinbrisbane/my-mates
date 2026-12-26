@@ -1,0 +1,74 @@
+"Requires a signed-in admin."
+directive @admin on FIELD_DEFINITION
+
+"RFC 3339 date and time."
+scalar Time
+
+enum CoverSize { SMALL MEDIUM LARGE }
+enum ClaimKind { EXPIRED_METER OVERSTAY LOADING_ZONE NO_STOPPING TOWING }
+enum ClaimStatus { PENDING APPROVED DECLINED }
+
+type Price { parksPerMonth: Int! priceCents: Int! }
+
+type Plan {
+  size: CoverSize!
+  "The most paid on one claim."
+  limitCents: Int!
+  covers: [ClaimKind!]!
+  claimsPerYear: Int!
+  prices: [Price!]!
+}
+
+type Member {
+  id: ID!
+  name: String!
+  plate: String!
+  size: CoverSize!
+  parksPerMonth: Int!
+  parksUsed: Int!
+  claimsUsed: Int!
+  activeParking: ParkingSession
+  claims: [Claim!]!
+}
+
+type ParkingSession {
+  id: ID!
+  location: String!
+  startedAt: Time!
+  moveBy: Time!
+  endedAt: Time
+}
+
+type Claim {
+  id: ID!
+  memberId: ID!
+  sessionId: ID!
+  kind: ClaimKind!
+  amountCents: Int!
+  "The amount after the plan's limit."
+  payableCents: Int!
+  happenedAt: Time!
+  createdAt: Time!
+  status: ClaimStatus!
+  decidedAt: Time
+}
+
+input ClaimInput {
+  sessionId: ID!
+  kind: ClaimKind!
+  amountCents: Int!
+  happenedAt: Time!
+}
+
+type Query {
+  plans: [Plan!]!
+  me: Member!
+  claims(status: ClaimStatus): [Claim!]! @admin
+}
+
+type Mutation {
+  startParking(location: String!, moveBy: Time!): ParkingSession!
+  endParking: ParkingSession!
+  submitClaim(input: ClaimInput!): Claim!
+  decideClaim(id: ID!, approve: Boolean!): Claim! @admin
+}

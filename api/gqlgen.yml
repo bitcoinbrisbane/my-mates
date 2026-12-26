@@ -1,0 +1,16 @@
+schema: [graph/*.graphqls]
+exec:
+  filename: graph/generated.go
+  package: graph
+model:
+  filename: graph/models_gen.go
+  package: graph
+resolver:
+  layout: follow-schema
+  dir: graph
+  package: graph
+  omit_template_comment: true
+models:
+  ID: { model: [github.com/99designs/gqlgen/graphql.ID] }
+  Int: { model: [github.com/99designs/gqlgen/graphql.Int] }
+  Time: { model: [github.com/99designs/gqlgen/graphql.Time] }
