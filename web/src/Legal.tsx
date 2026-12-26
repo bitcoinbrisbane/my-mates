@@ -54,7 +54,7 @@ export function Terms() {
         <li>Your size sets which fines are covered and the most paid each time.</li>
         <li>A claim uses the car and the size you had when you parked. Changing either afterwards doesn’t change that claim.</li>
         <li>A fine can be claimed once.</li>
-        <li>If a fine is more than your size pays, you pay us the rest first, by a date we give you. Then we pay the whole fine. If you don’t pay your part in time, we don’t pay the fine and it stays yours to pay.</li>
+        <li>If a fine is more than your size pays, you pay us the rest first, within 7 days of us asking, or sooner if the fine is due before then. Then we pay the whole fine. If you don’t pay your part in time, we don’t pay the fine and it stays yours to pay.</li>
         <li>Approved fines are paid to the council or towing yard. Money is never paid to members.</li>
       </ul>
       <h2>If you want to dispute a fine</h2>
