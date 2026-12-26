@@ -29,6 +29,7 @@ func NewExecutableSchema(cfg Config) graphql.ExecutableSchema {
 type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
+	Claim() ClaimResolver
 	Mutation() MutationResolver
 	Query() QueryResolver
 }
@@ -39,18 +40,29 @@ type DirectiveRoot struct {
 
 type ComplexityRoot struct {
 	Claim struct {
-		AmountCents  func(childComplexity int) int
-		CreatedAt    func(childComplexity int) int
-		DecidedAt    func(childComplexity int) int
-		HappenedAt   func(childComplexity int) int
-		ID           func(childComplexity int) int
-		Kind         func(childComplexity int) int
-		MemberID     func(childComplexity int) int
-		PayableCents func(childComplexity int) int
-		Plate        func(childComplexity int) int
-		SessionID    func(childComplexity int) int
-		State        func(childComplexity int) int
-		Status       func(childComplexity int) int
+		AmountCents   func(childComplexity int) int
+		CreatedAt     func(childComplexity int) int
+		DecidedAt     func(childComplexity int) int
+		DeclineReason func(childComplexity int) int
+		HappenedAt    func(childComplexity int) int
+		History       func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Kind          func(childComplexity int) int
+		MemberID      func(childComplexity int) int
+		PaidAt        func(childComplexity int) int
+		PayableCents  func(childComplexity int) int
+		Plate         func(childComplexity int) int
+		Reference     func(childComplexity int) int
+		SessionID     func(childComplexity int) int
+		State         func(childComplexity int) int
+		Status        func(childComplexity int) int
+	}
+
+	ClaimEvent struct {
+		At   func(childComplexity int) int
+		By   func(childComplexity int) int
+		Kind func(childComplexity int) int
+		Note func(childComplexity int) int
 	}
 
 	Member struct {
@@ -67,13 +79,14 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		ChangeCover  func(childComplexity int, size CoverSize, parksPerMonth int) int
-		DecideClaim  func(childComplexity int, id string, approve bool) int
-		EndParking   func(childComplexity int) int
-		SetCar       func(childComplexity int, plate string, state State) int
-		SignUp       func(childComplexity int, input SignUpInput) int
-		StartParking func(childComplexity int, location string, moveBy time.Time) int
-		SubmitClaim  func(childComplexity int, input ClaimInput) int
+		ChangeCover   func(childComplexity int, size CoverSize, parksPerMonth int) int
+		DecideClaim   func(childComplexity int, id string, approve bool, reason *string) int
+		EndParking    func(childComplexity int) int
+		MarkClaimPaid func(childComplexity int, id string, reference string) int
+		SetCar        func(childComplexity int, plate string, state State) int
+		SignUp        func(childComplexity int, input SignUpInput) int
+		StartParking  func(childComplexity int, location string, moveBy time.Time) int
+		SubmitClaim   func(childComplexity int, input ClaimInput) int
 	}
 
 	ParkingSession struct {
@@ -111,6 +124,9 @@ type ComplexityRoot struct {
 
 // region    ************************** generated!.gotpl **************************
 
+type ClaimResolver interface {
+	History(ctx context.Context, obj *Claim) ([]*ClaimEvent, error)
+}
 type MutationResolver interface {
 	SignUp(ctx context.Context, input SignUpInput) (*Member, error)
 	SetCar(ctx context.Context, plate string, state State) (*Member, error)
@@ -118,7 +134,8 @@ type MutationResolver interface {
 	StartParking(ctx context.Context, location string, moveBy time.Time) (*ParkingSession, error)
 	EndParking(ctx context.Context) (*ParkingSession, error)
 	SubmitClaim(ctx context.Context, input ClaimInput) (*Claim, error)
-	DecideClaim(ctx context.Context, id string, approve bool) (*Claim, error)
+	DecideClaim(ctx context.Context, id string, approve bool, reason *string) (*Claim, error)
+	MarkClaimPaid(ctx context.Context, id string, reference string) (*Claim, error)
 }
 type QueryResolver interface {
 	Plans(ctx context.Context) ([]*Plan, error)
@@ -162,12 +179,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Claim.DecidedAt(childComplexity), true
+	case "Claim.declineReason":
+		if e.ComplexityRoot.Claim.DeclineReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Claim.DeclineReason(childComplexity), true
 	case "Claim.happenedAt":
 		if e.ComplexityRoot.Claim.HappenedAt == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Claim.HappenedAt(childComplexity), true
+	case "Claim.history":
+		if e.ComplexityRoot.Claim.History == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Claim.History(childComplexity), true
 	case "Claim.id":
 		if e.ComplexityRoot.Claim.ID == nil {
 			break
@@ -186,6 +215,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Claim.MemberID(childComplexity), true
+	case "Claim.paidAt":
+		if e.ComplexityRoot.Claim.PaidAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Claim.PaidAt(childComplexity), true
 	case "Claim.payableCents":
 		if e.ComplexityRoot.Claim.PayableCents == nil {
 			break
@@ -198,6 +233,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Claim.Plate(childComplexity), true
+	case "Claim.reference":
+		if e.ComplexityRoot.Claim.Reference == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Claim.Reference(childComplexity), true
 	case "Claim.sessionId":
 		if e.ComplexityRoot.Claim.SessionID == nil {
 			break
@@ -216,6 +257,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Claim.Status(childComplexity), true
+
+	case "ClaimEvent.at":
+		if e.ComplexityRoot.ClaimEvent.At == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ClaimEvent.At(childComplexity), true
+	case "ClaimEvent.by":
+		if e.ComplexityRoot.ClaimEvent.By == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ClaimEvent.By(childComplexity), true
+	case "ClaimEvent.kind":
+		if e.ComplexityRoot.ClaimEvent.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ClaimEvent.Kind(childComplexity), true
+	case "ClaimEvent.note":
+		if e.ComplexityRoot.ClaimEvent.Note == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ClaimEvent.Note(childComplexity), true
 
 	case "Member.activeParking":
 		if e.ComplexityRoot.Member.ActiveParking == nil {
@@ -299,13 +365,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DecideClaim(childComplexity, args["id"].(string), args["approve"].(bool)), true
+		return e.ComplexityRoot.Mutation.DecideClaim(childComplexity, args["id"].(string), args["approve"].(bool), args["reason"].(*string)), true
 	case "Mutation.endParking":
 		if e.ComplexityRoot.Mutation.EndParking == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Mutation.EndParking(childComplexity), true
+	case "Mutation.markClaimPaid":
+		if e.ComplexityRoot.Mutation.MarkClaimPaid == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_markClaimPaid_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MarkClaimPaid(childComplexity, args["id"].(string), args["reference"].(string)), true
 	case "Mutation.setCar":
 		if e.ComplexityRoot.Mutation.SetCar == nil {
 			break
@@ -601,8 +678,30 @@ func (ec *executionContext) childFields_Claim(ctx context.Context, field graphql
 		return ec.fieldContext_Claim_plate(ctx, field)
 	case "state":
 		return ec.fieldContext_Claim_state(ctx, field)
+	case "reference":
+		return ec.fieldContext_Claim_reference(ctx, field)
+	case "declineReason":
+		return ec.fieldContext_Claim_declineReason(ctx, field)
+	case "paidAt":
+		return ec.fieldContext_Claim_paidAt(ctx, field)
+	case "history":
+		return ec.fieldContext_Claim_history(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Claim", field.Name)
+}
+
+func (ec *executionContext) childFields_ClaimEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_ClaimEvent_kind(ctx, field)
+	case "by":
+		return ec.fieldContext_ClaimEvent_by(ctx, field)
+	case "at":
+		return ec.fieldContext_ClaimEvent_at(ctx, field)
+	case "note":
+		return ec.fieldContext_ClaimEvent_note(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ClaimEvent", field.Name)
 }
 
 func (ec *executionContext) childFields_Member(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -836,6 +935,36 @@ func (ec *executionContext) field_Mutation_decideClaim_args(ctx context.Context,
 		return nil, err
 	}
 	args["approve"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "reason",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["reason"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_markClaimPaid_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "reference",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["reference"] = arg1
 	return args, nil
 }
 
@@ -1287,6 +1416,212 @@ func (ec *executionContext) _Claim_state(ctx context.Context, field graphql.Coll
 }
 func (ec *executionContext) fieldContext_Claim_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Claim", field, false, false, "State")
+}
+
+func (ec *executionContext) _Claim_reference(ctx context.Context, field graphql.CollectedField, obj *Claim) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Claim_reference(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reference, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Claim_reference(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Claim", field, false, false, "String")
+}
+
+func (ec *executionContext) _Claim_declineReason(ctx context.Context, field graphql.CollectedField, obj *Claim) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Claim_declineReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeclineReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Claim_declineReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Claim", field, false, false, "String")
+}
+
+func (ec *executionContext) _Claim_paidAt(ctx context.Context, field graphql.CollectedField, obj *Claim) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Claim_paidAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PaidAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Claim_paidAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Claim", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Claim_history(ctx context.Context, field graphql.CollectedField, obj *Claim) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Claim_history(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Claim().History(ctx, obj)
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal []*ClaimEvent
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, obj, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v []*ClaimEvent) graphql.Marshaler {
+			return ec.marshalNClaimEvent2ᚕᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimEventᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Claim_history(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Claim",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ClaimEvent(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ClaimEvent_kind(ctx context.Context, field graphql.CollectedField, obj *ClaimEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ClaimEvent_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ClaimEventKind) graphql.Marshaler {
+			return ec.marshalNClaimEventKind2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimEventKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ClaimEvent_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ClaimEvent", field, false, false, "ClaimEventKind")
+}
+
+func (ec *executionContext) _ClaimEvent_by(ctx context.Context, field graphql.CollectedField, obj *ClaimEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ClaimEvent_by(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.By, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ClaimEvent_by(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ClaimEvent", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ClaimEvent_at(ctx context.Context, field graphql.CollectedField, obj *ClaimEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ClaimEvent_at(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.At, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ClaimEvent_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ClaimEvent", field, false, false, "Time")
+}
+
+func (ec *executionContext) _ClaimEvent_note(ctx context.Context, field graphql.CollectedField, obj *ClaimEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ClaimEvent_note(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Note, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ClaimEvent_note(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ClaimEvent", field, false, false, "String")
 }
 
 func (ec *executionContext) _Member_id(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
@@ -1799,7 +2134,7 @@ func (ec *executionContext) _Mutation_decideClaim(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DecideClaim(ctx, fc.Args["id"].(string), fc.Args["approve"].(bool))
+			return ec.Resolvers.Mutation().DecideClaim(ctx, fc.Args["id"].(string), fc.Args["approve"].(bool), fc.Args["reason"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -1840,6 +2175,63 @@ func (ec *executionContext) fieldContext_Mutation_decideClaim(ctx context.Contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_decideClaim_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_markClaimPaid(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_markClaimPaid(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MarkClaimPaid(ctx, fc.Args["id"].(string), fc.Args["reference"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.Admin == nil {
+					var zeroVal *Claim
+					return zeroVal, errors.New("directive admin is not implemented")
+				}
+				return ec.Directives.Admin(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *Claim) graphql.Marshaler {
+			return ec.marshalNClaim2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaim(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_markClaimPaid(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Claim(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_markClaimPaid_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -3481,7 +3873,7 @@ func (ec *executionContext) unmarshalInputClaimInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"sessionId", "kind", "amountCents", "happenedAt"}
+	fieldsInOrder := [...]string{"sessionId", "kind", "amountCents", "happenedAt", "reference"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -3516,6 +3908,13 @@ func (ec *executionContext) unmarshalInputClaimInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.HappenedAt = data
+		case "reference":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("reference"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Reference = data
 		}
 	}
 	return it, nil
@@ -3625,60 +4024,129 @@ func (ec *executionContext) _Claim(ctx context.Context, sel ast.SelectionSet, ob
 		case "id":
 			out.Values[i] = ec._Claim_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "memberId":
 			out.Values[i] = ec._Claim_memberId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "sessionId":
 			out.Values[i] = ec._Claim_sessionId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "kind":
 			out.Values[i] = ec._Claim_kind(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "amountCents":
 			out.Values[i] = ec._Claim_amountCents(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "payableCents":
 			out.Values[i] = ec._Claim_payableCents(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "happenedAt":
 			out.Values[i] = ec._Claim_happenedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._Claim_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "status":
 			out.Values[i] = ec._Claim_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "decidedAt":
 			out.Values[i] = ec._Claim_decidedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "plate":
 			out.Values[i] = ec._Claim_plate(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
 			out.Values[i] = ec._Claim_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "reference":
+			out.Values[i] = ec._Claim_reference(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "declineReason":
+			out.Values[i] = ec._Claim_declineReason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "paidAt":
+			out.Values[i] = ec._Claim_paidAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "history":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Claim_history(ctx, field, obj)
+				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var claimEventImplementors = []string{"ClaimEvent"}
+
+func (ec *executionContext) _ClaimEvent(ctx context.Context, sel ast.SelectionSet, obj *ClaimEvent) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, claimEventImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ClaimEvent")
+		case "kind":
+			out.Values[i] = ec._ClaimEvent_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "by":
+			out.Values[i] = ec._ClaimEvent_by(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "at":
+			out.Values[i] = ec._ClaimEvent_at(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "note":
+			out.Values[i] = ec._ClaimEvent_note(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -3841,6 +4309,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "decideClaim":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_decideClaim(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "markClaimPaid":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_markClaimPaid(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -4487,6 +4962,40 @@ func (ec *executionContext) marshalNClaim2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmy
 		return graphql.Null
 	}
 	return ec._Claim(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNClaimEvent2ᚕᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimEventᚄ(ctx context.Context, sel ast.SelectionSet, v []*ClaimEvent) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNClaimEvent2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimEvent(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNClaimEvent2ᚖgithubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimEvent(ctx context.Context, sel ast.SelectionSet, v *ClaimEvent) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ClaimEvent!")
+		return graphql.Null
+	}
+	return ec._ClaimEvent(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNClaimEventKind2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimEventKind(ctx context.Context, v any) (ClaimEventKind, error) {
+	var res ClaimEventKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNClaimEventKind2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimEventKind(ctx context.Context, sel ast.SelectionSet, v ClaimEventKind) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNClaimInput2githubᚗcomᚋbitcoinbrisbaneᚋmyᚑmatesᚋapiᚋgraphᚐClaimInput(ctx context.Context, v any) (ClaimInput, error) {

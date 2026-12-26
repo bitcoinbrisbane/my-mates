@@ -14,6 +14,21 @@ import (
 	"github.com/bitcoinbrisbane/my-mates/api/internal/store"
 )
 
+func (r *claimResolver) History(ctx context.Context, obj *Claim) ([]*ClaimEvent, error) {
+	if _, err := auth.Admin(ctx); err != nil {
+		return nil, err
+	}
+	events, err := r.Store.ClaimHistory(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*ClaimEvent, len(events))
+	for i, e := range events {
+		out[i] = &ClaimEvent{Kind: ClaimEventKind(e.Kind), By: e.By, At: e.At, Note: e.Note}
+	}
+	return out, nil
+}
+
 func (r *mutationResolver) SignUp(ctx context.Context, input SignUpInput) (*Member, error) {
 	u, err := auth.Current(ctx)
 	if err != nil {
@@ -74,7 +89,7 @@ func (r *mutationResolver) SubmitClaim(ctx context.Context, input ClaimInput) (*
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Store.SubmitClaim(ctx, u.ID, input.SessionID, cover.Kind(input.Kind), input.AmountCents, input.HappenedAt)
+	c, err := r.Store.SubmitClaim(ctx, u.ID, input.SessionID, cover.Kind(input.Kind), input.AmountCents, input.HappenedAt, input.Reference)
 	if err != nil {
 		return nil, err
 	}
@@ -82,12 +97,28 @@ func (r *mutationResolver) SubmitClaim(ctx context.Context, input ClaimInput) (*
 }
 
 // DecideClaim is the resolver for the decideClaim field.
-func (r *mutationResolver) DecideClaim(ctx context.Context, id string, approve bool) (*Claim, error) {
+func (r *mutationResolver) DecideClaim(ctx context.Context, id string, approve bool, reason *string) (*Claim, error) {
 	u, err := auth.Admin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Store.DecideClaim(ctx, u.ID, id, approve)
+	why := ""
+	if reason != nil {
+		why = *reason
+	}
+	c, err := r.Store.DecideClaim(ctx, u.ID, id, approve, why)
+	if err != nil {
+		return nil, err
+	}
+	return toClaim(c), nil
+}
+
+func (r *mutationResolver) MarkClaimPaid(ctx context.Context, id string, reference string) (*Claim, error) {
+	u, err := auth.Admin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := r.Store.MarkPaid(ctx, u.ID, id, reference)
 	if err != nil {
 		return nil, err
 	}
@@ -137,11 +168,14 @@ func (r *queryResolver) Claims(ctx context.Context, status *ClaimStatus) ([]*Cla
 	return toClaims(claims), nil
 }
 
+func (r *Resolver) Claim() ClaimResolver { return &claimResolver{r} }
+
 func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
 
 func (r *Resolver) Query() QueryResolver { return &queryResolver{r} }
 
 type (
+	claimResolver    struct{ *Resolver }
 	mutationResolver struct{ *Resolver }
 	queryResolver    struct{ *Resolver }
 )

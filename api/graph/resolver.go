@@ -29,7 +29,8 @@ func toSession(s *store.Session) *ParkingSession {
 func toClaim(c store.Claim) *Claim {
 	return &Claim{ID: c.ID, MemberID: c.MemberID, SessionID: c.SessionID, Kind: ClaimKind(c.Kind),
 		AmountCents: c.AmountCents, PayableCents: c.PayableCents, HappenedAt: c.HappenedAt,
-		CreatedAt: c.CreatedAt, Status: ClaimStatus(c.Status), DecidedAt: c.DecidedAt, Plate: c.Plate, State: State(c.State)}
+		CreatedAt: c.CreatedAt, Status: ClaimStatus(c.Status), DecidedAt: c.DecidedAt, Plate: c.Plate, State: State(c.State),
+		Reference: c.Reference, DeclineReason: c.DeclineReason, PaidAt: c.PaidAt}
 }
 
 func toClaims(cs []store.Claim) []*Claim {

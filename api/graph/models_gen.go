@@ -25,6 +25,23 @@ type Claim struct {
 	// The car that was parked, to check against the fine.
 	Plate string `json:"plate"`
 	State State  `json:"state"`
+	// The number on the fine or tow receipt. Claims from before it was asked for have none.
+	Reference *string `json:"reference,omitempty"`
+	// Why the claim was declined.
+	DeclineReason *string `json:"declineReason,omitempty"`
+	// When an approved claim's money was sent.
+	PaidAt *time.Time `json:"paidAt,omitempty"`
+	// Everything that has happened to the claim, oldest first.
+	History []*ClaimEvent `json:"history"`
+}
+
+type ClaimEvent struct {
+	Kind ClaimEventKind `json:"kind"`
+	// The member or admin who did it.
+	By string    `json:"by"`
+	At time.Time `json:"at"`
+	// The reason for a decision, or the payment's reference.
+	Note string `json:"note"`
 }
 
 type ClaimInput struct {
@@ -32,6 +49,8 @@ type ClaimInput struct {
 	Kind        ClaimKind `json:"kind"`
 	AmountCents int       `json:"amountCents"`
 	HappenedAt  time.Time `json:"happenedAt"`
+	// The number on the fine or tow receipt. A fine can be claimed once.
+	Reference string `json:"reference"`
 }
 
 type Member struct {
@@ -86,6 +105,65 @@ type SignUpInput struct {
 	Size  CoverSize `json:"size"`
 	// One of the plan's prices.
 	ParksPerMonth int `json:"parksPerMonth"`
+}
+
+type ClaimEventKind string
+
+const (
+	ClaimEventKindSubmitted ClaimEventKind = "SUBMITTED"
+	ClaimEventKindApproved  ClaimEventKind = "APPROVED"
+	ClaimEventKindDeclined  ClaimEventKind = "DECLINED"
+	ClaimEventKindPaid      ClaimEventKind = "PAID"
+)
+
+var AllClaimEventKind = []ClaimEventKind{
+	ClaimEventKindSubmitted,
+	ClaimEventKindApproved,
+	ClaimEventKindDeclined,
+	ClaimEventKindPaid,
+}
+
+func (e ClaimEventKind) IsValid() bool {
+	switch e {
+	case ClaimEventKindSubmitted, ClaimEventKindApproved, ClaimEventKindDeclined, ClaimEventKindPaid:
+		return true
+	}
+	return false
+}
+
+func (e ClaimEventKind) String() string {
+	return string(e)
+}
+
+func (e *ClaimEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ClaimEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ClaimEventKind", str)
+	}
+	return nil
+}
+
+func (e ClaimEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ClaimEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ClaimEventKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 type ClaimKind string

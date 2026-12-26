@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,11 @@ import (
 )
 
 var ctx = context.Background()
+
+var fines atomic.Int64
+
+// ref returns the number of a fine nobody has claimed.
+func ref() string { return fmt.Sprintf("FINE%d", fines.Add(1)) }
 
 func setup(t *testing.T, size cover.Size, parks int) (*Store, *time.Time) {
 	now := time.Date(2026, 12, 24, 4, 15, 0, 0, time.UTC)
@@ -55,30 +61,30 @@ func TestClaimRules(t *testing.T) {
 	start := *now
 	*now = now.Add(2 * time.Hour)
 
-	_, err = s.SubmitClaim(ctx, "b", p.ID, cover.Overstay, 110_00, *now)
+	_, err = s.SubmitClaim(ctx, "b", p.ID, cover.Overstay, 110_00, *now, ref())
 	want(t, err, ErrNotFound) // someone else's session
-	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 110_00, *now)
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 110_00, *now, ref())
 	want(t, err, ErrNotCovered)
-	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, start.Add(-time.Minute))
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, start.Add(-time.Minute), ref())
 	want(t, err, ErrOutsidePark)
-	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 0, *now)
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 0, *now, ref())
 	want(t, err, ErrBadAmount)
 
-	c, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 200_00, *now)
+	c, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 200_00, *now, ref())
 	want(t, err, nil)
 	if c.PayableCents != 150_00 {
 		t.Fatalf("payable %d, want the Small limit", c.PayableCents)
 	}
-	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, *now)
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, *now, ref())
 	want(t, err, nil)
-	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, *now)
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, *now, ref())
 	want(t, err, ErrNoClaimsLeft)
 
-	_, err = s.DecideClaim(ctx, "admin", c.ID, false)
+	_, err = s.DecideClaim(ctx, "admin", c.ID, false, "The photo is of another car")
 	want(t, err, nil)
-	_, err = s.DecideClaim(ctx, "admin", c.ID, true)
+	_, err = s.DecideClaim(ctx, "admin", c.ID, true, "")
 	want(t, err, ErrDecided)
-	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, *now)
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, *now, ref())
 	want(t, err, nil) // a declined claim frees its slot
 
 	open, err := s.Claims(ctx, "", Pending)
@@ -117,7 +123,10 @@ func TestAtTheSameTime(t *testing.T) {
 	}
 	p, err := s.Active(ctx, "a")
 	want(t, err, nil)
-	if n := count(ErrNoClaimsLeft, func() error { _, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, happened); return err }); n != cover.ClaimsPerYear {
+	if n := count(ErrNoClaimsLeft, func() error {
+		_, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 110_00, happened, ref())
+		return err
+	}); n != cover.ClaimsPerYear {
 		t.Errorf("%d claims accepted, want %d", n, cover.ClaimsPerYear)
 	}
 }
@@ -171,9 +180,9 @@ func TestChangesAfterParking(t *testing.T) {
 		t.Fatalf("cover is %s with %d parks", m.Size, m.ParksPerMonth)
 	}
 
-	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 600_00, *now)
+	_, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 600_00, *now, ref())
 	want(t, err, ErrNotCovered) // the session started on Small
-	c, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 600_00, *now)
+	c, err := s.SubmitClaim(ctx, "a", p.ID, cover.Overstay, 600_00, *now, ref())
 	want(t, err, nil)
 	if c.PayableCents != 150_00 || c.Plate != "111 AAA" || c.State != "QLD" {
 		t.Fatalf("claim pays %d for %s %s, want the Small limit and the car that was parked", c.PayableCents, c.Plate, c.State)
@@ -183,9 +192,108 @@ func TestChangesAfterParking(t *testing.T) {
 	want(t, err, nil)
 	p, err = s.StartParking(ctx, "a", "Park Road", now.Add(time.Hour))
 	want(t, err, nil)
-	c, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 600_00, *now)
+	c, err = s.SubmitClaim(ctx, "a", p.ID, cover.Towing, 600_00, *now, ref())
 	want(t, err, nil)
 	if c.PayableCents != 600_00 || c.Plate != "999 ZZZ" || c.State != "NSW" {
 		t.Fatalf("claim pays %d for %s %s, want the new car and cover", c.PayableCents, c.Plate, c.State)
+	}
+}
+
+func TestClaimHistory(t *testing.T) {
+	s, now := setup(t, cover.Small, 10)
+	for _, id := range []string{"a", "b"} {
+		_, err := s.StartParking(ctx, id, "Park Road", now.Add(time.Hour))
+		want(t, err, nil)
+	}
+	pa, _ := s.Active(ctx, "a")
+	pb, _ := s.Active(ctx, "b")
+	*now = now.Add(time.Hour)
+
+	_, err := s.SubmitClaim(ctx, "a", pa.ID, cover.Overstay, 110_00, *now, " - ")
+	want(t, err, ErrBadReference)
+	c, err := s.SubmitClaim(ctx, "a", pa.ID, cover.Overstay, 110_00, *now, "qp 1234-5678")
+	want(t, err, nil)
+	if c.Reference == nil || *c.Reference != "QP12345678" {
+		t.Fatalf("reference is %v", c.Reference)
+	}
+	// The same fine again, by the member or by anyone else.
+	_, err = s.SubmitClaim(ctx, "a", pa.ID, cover.Overstay, 110_00, *now, "QP12345678")
+	want(t, err, ErrClaimedBefore)
+	_, err = s.SubmitClaim(ctx, "b", pb.ID, cover.Overstay, 110_00, *now, "QP-1234 5678")
+	want(t, err, ErrClaimedBefore)
+
+	_, err = s.MarkPaid(ctx, "alex", c.ID, "BSB-1")
+	want(t, err, ErrNotApproved)
+	_, err = s.DecideClaim(ctx, "alex", c.ID, false, "  ")
+	want(t, err, ErrNeedsReason)
+	*now = now.Add(time.Hour)
+	c, err = s.DecideClaim(ctx, "alex", c.ID, false, "The fine is for another car")
+	want(t, err, nil)
+	if c.DeclineReason == nil || *c.DeclineReason != "The fine is for another car" {
+		t.Fatalf("decline reason is %v", c.DeclineReason)
+	}
+	_, err = s.MarkPaid(ctx, "alex", c.ID, "BSB-1")
+	want(t, err, ErrNotApproved)
+
+	// A declined claim doesn't stop the fine being claimed again.
+	c, err = s.SubmitClaim(ctx, "a", pa.ID, cover.Overstay, 110_00, now.Add(-time.Hour), "QP12345678")
+	want(t, err, nil)
+	c, err = s.DecideClaim(ctx, "blake", c.ID, true, "Checked against the sign photo")
+	want(t, err, nil)
+	if c.DeclineReason != nil || c.PaidAt != nil {
+		t.Fatalf("approved claim has reason %v, paid %v", c.DeclineReason, c.PaidAt)
+	}
+	_, err = s.MarkPaid(ctx, "blake", c.ID, " ")
+	want(t, err, ErrBadPayment)
+	_, err = s.MarkPaid(ctx, "blake", "nope", "BSB-1")
+	want(t, err, ErrNotFound)
+	*now = now.Add(time.Hour)
+	c, err = s.MarkPaid(ctx, "blake", c.ID, "BSB-1")
+	want(t, err, nil)
+	if c.PaidAt == nil || !c.PaidAt.Equal(*now) {
+		t.Fatalf("paid at %v, want %v", c.PaidAt, *now)
+	}
+	_, err = s.MarkPaid(ctx, "blake", c.ID, "BSB-2")
+	want(t, err, ErrAlreadyPaid)
+
+	got, err := s.ClaimHistory(ctx, c.ID)
+	want(t, err, nil)
+	wantEvents := []ClaimEvent{
+		{Submitted, "a", now.Add(-time.Hour), ""},
+		{ApprovedThen, "blake", now.Add(-time.Hour), "Checked against the sign photo"},
+		{Paid, "blake", *now, "BSB-1"},
+	}
+	if len(got) != len(wantEvents) {
+		t.Fatalf("history is %v", got)
+	}
+	for i, w := range wantEvents {
+		if g := got[i]; g.Kind != w.Kind || g.By != w.By || !g.At.Equal(w.At) || g.Note != w.Note {
+			t.Errorf("event %d is %v, want %v", i, g, w)
+		}
+	}
+}
+
+// One fine sent in many times at once is taken once.
+func TestSameFineAtTheSameTime(t *testing.T) {
+	s, now := setup(t, cover.Small, 10)
+	var ok atomic.Int64
+	var wg sync.WaitGroup
+	for _, id := range []string{"a", "b"} {
+		p, err := s.StartParking(ctx, id, "Park Road", now.Add(time.Hour))
+		want(t, err, nil)
+		for range 6 {
+			wg.Go(func() {
+				_, err := s.SubmitClaim(ctx, id, p.ID, cover.Overstay, 110_00, *now, "SAME-FINE")
+				if err == nil {
+					ok.Add(1)
+				} else if !errors.Is(err, ErrClaimedBefore) {
+					t.Errorf("got %v", err)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	if ok.Load() != 1 {
+		t.Errorf("%d claims accepted for one fine", ok.Load())
 	}
 }

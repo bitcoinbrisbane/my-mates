@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bitcoinbrisbane/my-mates/api/internal/cover"
@@ -27,6 +28,12 @@ const (
 	ErrBadAmount     = usererr.Error("the amount must be more than zero")
 	ErrBadLocation   = usererr.Error("a location is needed")
 	ErrDecided       = usererr.Error("that claim has already been decided")
+	ErrNeedsReason   = usererr.Error("say why the claim is declined, for the member to read")
+	ErrBadReference  = usererr.Error("the number on the fine or receipt is needed: 4 to 32 letters and numbers")
+	ErrClaimedBefore = usererr.Error("that fine has already been claimed")
+	ErrNotApproved   = usererr.Error("only an approved claim can be paid")
+	ErrAlreadyPaid   = usererr.Error("that claim has already been paid")
+	ErrBadPayment    = usererr.Error("the payment's reference is needed")
 	ErrAlreadyMember = usererr.Error("you have already signed up")
 	ErrBadName       = usererr.Error("a name of up to 100 characters is needed")
 	ErrBadPlate      = usererr.Error("a number plate has 1 to 9 letters and numbers")
@@ -74,12 +81,32 @@ type Claim struct {
 	DecidedAt               *time.Time
 	Plate                   string // the car that was parked
 	State                   State
+	Reference               *string // the number on the fine or receipt; nil on old claims
+	DeclineReason           *string
+	PaidAt                  *time.Time
+}
+
+type EventKind string
+
+const (
+	Submitted    EventKind = "SUBMITTED"
+	ApprovedThen EventKind = "APPROVED"
+	DeclinedThen EventKind = "DECLINED"
+	Paid         EventKind = "PAID"
+)
+
+// ClaimEvent is one thing that happened to a claim. By is a member or an admin.
+type ClaimEvent struct {
+	Kind EventKind
+	By   string
+	At   time.Time
+	Note string // the reason for a decision, or the payment's reference
 }
 
 const (
 	memberCols  = `id, name, plate, state, size, parks_per_month`
 	sessionCols = `id, member_id, location, started_at, move_by, ended_at, plate, state, size`
-	claimCols   = `c.id, c.member_id, c.session_id, c.kind, c.amount_cents, c.payable_cents, c.happened_at, c.created_at, c.status, c.decided_at, p.plate, p.state`
+	claimCols   = `c.id, c.member_id, c.session_id, c.kind, c.amount_cents, c.payable_cents, c.happened_at, c.created_at, c.status, c.decided_at, p.plate, p.state, c.reference, c.decline_reason, c.paid_at`
 	// claimJoin follows "FROM claims", or the name of a query that returns claims rows.
 	claimJoin = ` c JOIN parking_sessions p ON p.id = c.session_id`
 )
@@ -95,7 +122,7 @@ func scanSession(r pgx.Row) (s Session, err error) {
 }
 
 func scanClaim(r pgx.Row) (c Claim, err error) {
-	err = r.Scan(&c.ID, &c.MemberID, &c.SessionID, &c.Kind, &c.AmountCents, &c.PayableCents, &c.HappenedAt, &c.CreatedAt, &c.Status, &c.DecidedAt, &c.Plate, &c.State)
+	err = r.Scan(&c.ID, &c.MemberID, &c.SessionID, &c.Kind, &c.AmountCents, &c.PayableCents, &c.HappenedAt, &c.CreatedAt, &c.Status, &c.DecidedAt, &c.Plate, &c.State, &c.Reference, &c.DeclineReason, &c.PaidAt)
 	return c, found(err)
 }
 
@@ -310,9 +337,35 @@ func (s *Store) EndParking(ctx context.Context, memberID string) (Session, error
 		WHERE member_id = $1 AND ended_at IS NULL RETURNING `+sessionCols, memberID, s.now()))
 }
 
-func (s *Store) SubmitClaim(ctx context.Context, memberID, sessionID string, kind cover.Kind, amountCents int, happenedAt time.Time) (out Claim, err error) {
+func addEvent(ctx context.Context, tx pgx.Tx, claimID string, kind EventKind, by string, at time.Time, note string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO claim_events (claim_id, kind, by, at, note) VALUES ($1, $2, $3, $4, $5)`, claimID, kind, by, at, note)
+	return err
+}
+
+// cleanReference keeps the letters and numbers of a fine's number, in capitals,
+// so that spaces and dashes don't make one fine look like two.
+func cleanReference(ref string) (string, error) {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(ref) {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() < 4 || b.Len() > 32 {
+		return "", ErrBadReference
+	}
+	return b.String(), nil
+}
+
+// SubmitClaim takes a claim for the fine or tow receipt numbered reference.
+// A fine can be claimed once, by anyone, unless that claim was declined.
+func (s *Store) SubmitClaim(ctx context.Context, memberID, sessionID string, kind cover.Kind, amountCents int, happenedAt time.Time, reference string) (out Claim, err error) {
 	if amountCents <= 0 {
 		return out, ErrBadAmount
+	}
+	reference, err = cleanReference(reference)
+	if err != nil {
+		return out, err
 	}
 	err = s.withMember(ctx, memberID, func(tx pgx.Tx, m Member) error {
 		park, err := scanSession(tx.QueryRow(ctx, `SELECT `+sessionCols+` FROM parking_sessions WHERE id = $1 AND member_id = $2`, sessionID, m.ID))
@@ -338,11 +391,18 @@ func (s *Store) SubmitClaim(ctx context.Context, memberID, sessionID string, kin
 		if used >= cover.ClaimsPerYear {
 			return ErrNoClaimsLeft
 		}
-		out, err = scanClaim(tx.QueryRow(ctx, `WITH made AS (INSERT INTO claims (member_id, session_id, kind, amount_cents, payable_cents, happened_at, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *) SELECT `+claimCols+` FROM made`+claimJoin,
-			m.ID, park.ID, kind, amountCents, min(amountCents, plan.LimitCents), happenedAt, now))
-		return err
+		out, err = scanClaim(tx.QueryRow(ctx, `WITH made AS (INSERT INTO claims (member_id, session_id, kind, amount_cents, payable_cents, happened_at, created_at, reference)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *) SELECT `+claimCols+` FROM made`+claimJoin,
+			m.ID, park.ID, kind, amountCents, min(amountCents, plan.LimitCents), happenedAt, now, reference))
+		if err != nil {
+			return err
+		}
+		return addEvent(ctx, tx, out.ID, Submitted, m.ID, now, "")
 	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.ConstraintName == "one_claim_per_fine" {
+		err = ErrClaimedBefore
+	}
 	return out, err
 }
 
@@ -356,22 +416,72 @@ func (s *Store) Claims(ctx context.Context, memberID string, status ClaimStatus)
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Claim, error) { return scanClaim(r) })
 }
 
-func (s *Store) DecideClaim(ctx context.Context, adminID, claimID string, approve bool) (Claim, error) {
-	status := Declined
+// ClaimHistory lists what has happened to a claim, oldest first.
+func (s *Store) ClaimHistory(ctx context.Context, claimID string) ([]ClaimEvent, error) {
+	rows, err := s.db.Query(ctx, `SELECT kind, by, at, note FROM claim_events WHERE claim_id = $1 ORDER BY id`, claimID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ClaimEvent])
+}
+
+// DecideClaim approves or declines a pending claim. Declining needs a reason,
+// which the member sees. A reason for approving is kept in the history only.
+func (s *Store) DecideClaim(ctx context.Context, adminID, claimID string, approve bool, reason string) (out Claim, err error) {
+	reason = strings.TrimSpace(reason)
+	status, kind, shown := Declined, DeclinedThen, &reason
 	if approve {
-		status = Approved
+		status, kind, shown = Approved, ApprovedThen, nil
+	} else if reason == "" {
+		return out, ErrNeedsReason
 	}
-	c, err := scanClaim(s.db.QueryRow(ctx, `WITH decided AS (UPDATE claims SET status = $2, decided_by = $3, decided_at = $4
-		WHERE id = $1 AND status = 'PENDING' RETURNING *) SELECT `+claimCols+` FROM decided`+claimJoin, claimID, status, adminID, s.now()))
-	if !errors.Is(err, ErrNotFound) {
-		return c, err
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		now := s.now()
+		out, err = scanClaim(tx.QueryRow(ctx, `WITH decided AS (UPDATE claims SET status = $2, decided_by = $3, decided_at = $4, decline_reason = $5
+			WHERE id = $1 AND status = 'PENDING' RETURNING *) SELECT `+claimCols+` FROM decided`+claimJoin, claimID, status, adminID, now, shown))
+		if errors.Is(err, ErrNotFound) {
+			return s.whyNot(ctx, tx, claimID, ErrDecided)
+		}
+		if err != nil {
+			return err
+		}
+		return addEvent(ctx, tx, out.ID, kind, adminID, now, reason)
+	})
+	return out, err
+}
+
+// MarkPaid records that an approved claim's money has been sent, with the
+// payment's reference. A claim is paid once.
+func (s *Store) MarkPaid(ctx context.Context, adminID, claimID, paymentReference string) (out Claim, err error) {
+	paymentReference = strings.TrimSpace(paymentReference)
+	if paymentReference == "" {
+		return out, ErrBadPayment
 	}
-	var exists bool
-	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM claims WHERE id = $1)`, claimID).Scan(&exists); err != nil {
-		return Claim{}, err
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		now := s.now()
+		out, err = scanClaim(tx.QueryRow(ctx, `WITH paid AS (UPDATE claims SET paid_at = $2
+			WHERE id = $1 AND status = 'APPROVED' AND paid_at IS NULL RETURNING *) SELECT `+claimCols+` FROM paid`+claimJoin, claimID, now))
+		if errors.Is(err, ErrNotFound) {
+			return s.whyNot(ctx, tx, claimID, ErrNotApproved)
+		}
+		if err != nil {
+			return err
+		}
+		return addEvent(ctx, tx, out.ID, Paid, adminID, now, paymentReference)
+	})
+	return out, err
+}
+
+// whyNot explains an update that matched no claim: there is no such claim, it
+// has been paid, or it is in the wrong state, which is wrongState.
+func (s *Store) whyNot(ctx context.Context, tx pgx.Tx, claimID string, wrongState error) error {
+	var paid bool
+	err := tx.QueryRow(ctx, `SELECT paid_at IS NOT NULL FROM claims WHERE id = $1`, claimID).Scan(&paid)
+	if err != nil {
+		return found(err)
 	}
-	if exists {
-		return Claim{}, ErrDecided
+	if paid && wrongState != ErrDecided {
+		return ErrAlreadyPaid
 	}
-	return Claim{}, ErrNotFound
+	return wrongState
 }
