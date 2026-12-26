@@ -119,6 +119,20 @@ func TestClaimFromBothSides(t *testing.T) {
 	if got := post(t, h, pay, "alex", "true"); !strings.Contains(got, "already been paid") {
 		t.Errorf("paid twice: got %s", got)
 	}
+	// The claim page: the member with their other claims, and the session.
+	page := "{claim(id:\\\"" + id + "\\\"){member{plate claims{reference}} session{location plate} history{kind}} claimCount claims(limit:1){reference}}"
+	for _, want := range []string{`"member":{"plate":"482 MTE","claims":[{"reference":"QP78"},{"reference":"QP77"}]}`, `"session":{"location":"Park Road","plate":"482 MTE"}`,
+		`{"kind":"PAID"}`, `"claimCount":2`, `"claims":[{"reference":"QP77"}]`} {
+		if got := post(t, h, page, "alex", "true"); !strings.Contains(got, want) {
+			t.Errorf("claim page: got %s, want %s", got, want)
+		}
+	}
+	if got := post(t, h, page, "sam", ""); !strings.Contains(got, "admins only") || strings.Contains(got, "Park Road") {
+		t.Errorf("member opens the claim page: got %s", got)
+	}
+	if got := post(t, h, "{me{claims{member{id}}}}", "sam", ""); !strings.Contains(got, "admins only") {
+		t.Errorf("member asks for a claim's member: got %s", got)
+	}
 	if got := post(t, h, pay, "sam", ""); !strings.Contains(got, "admins only") {
 		t.Errorf("member records a payment: got %s", got)
 	}

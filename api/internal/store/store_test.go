@@ -95,7 +95,7 @@ func TestClaimRules(t *testing.T) {
 	_, err = submit(s, "a", p.ID, cover.Overstay, 110_00, *now, ref())
 	want(t, err, nil) // a declined claim frees its slot
 
-	open, err := s.Queue(ctx, Pending)
+	open, err := s.Queue(ctx, Pending, 50, 0)
 	want(t, err, nil)
 	if len(open) != 2 {
 		t.Fatalf("%d claims to review, want 2", len(open))
@@ -337,13 +337,43 @@ func TestQueueOrder(t *testing.T) {
 	}
 	_, err := s.RecordPayment(ctx, "alex", ids[3], *now, 50_00, "R-9") // the most urgent is paid
 	want(t, err, nil)
-	got, err := s.Queue(ctx, Approved)
+	got, err := s.Queue(ctx, Approved, 50, 0)
 	want(t, err, nil)
-	for i, id := range []string{ids[1], ids[2], ids[0], ids[3]} {
+	order := []string{ids[1], ids[2], ids[0], ids[3]}
+	for i, id := range order {
 		if got[i].ID != id {
 			t.Fatalf("claim %d in the queue is due %v", i, got[i].DueOn)
 		}
 	}
+
+	// In pages of three: the first three, then the one that is left.
+	n, err := s.QueueCount(ctx, Approved)
+	want(t, err, nil)
+	page1, err := s.Queue(ctx, Approved, 3, 0)
+	want(t, err, nil)
+	page2, err := s.Queue(ctx, Approved, 3, 3)
+	want(t, err, nil)
+	if n != 4 || len(page1) != 3 || len(page2) != 1 || page1[2].ID != order[2] || page2[0].ID != order[3] {
+		t.Fatalf("%d claims in pages of %d and %d", n, len(page1), len(page2))
+	}
+	if n, _ := s.QueueCount(ctx, Pending); n != 0 {
+		t.Fatalf("%d pending claims, want none", n)
+	}
+	all, err := s.Queue(ctx, "", 1000, -5) // a silly page is cut to size
+	want(t, err, nil)
+	if len(all) != 4 {
+		t.Fatalf("%d claims", len(all))
+	}
+
+	c, err := s.Claim(ctx, ids[0])
+	want(t, err, nil)
+	p, err := s.Session(ctx, c.SessionID)
+	want(t, err, nil)
+	if p.ID != park[0].ID || c.MemberID != "a" {
+		t.Fatalf("claim %s is %s's, in session %s", c.ID, c.MemberID, p.ID)
+	}
+	_, err = s.Claim(ctx, "nope")
+	want(t, err, ErrNotFound)
 }
 
 // One fine sent in many times at once is taken once.

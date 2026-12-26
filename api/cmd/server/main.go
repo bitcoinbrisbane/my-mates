@@ -92,7 +92,9 @@ func routes(st *store.Store, dev bool, pk *passkey.Handler) http.Handler {
 	api := auth.Middleware(dev, gql)
 	if pk != nil {
 		api = pk.Middleware(api)
-		pk.Routes(mux)
+		sub := http.NewServeMux()
+		pk.Routes(sub)
+		mux.Handle("/auth/", pk.Middleware(auth.Middleware(dev, sub)))
 	}
 	mux.Handle("POST /graphql", http.MaxBytesHandler(api, 1<<20))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

@@ -66,7 +66,7 @@ func (s *Store) AddUser(ctx context.Context, id, rego string, state State, crede
 
 // UserPasskeys returns someone and their passkeys, each as it was stored.
 func (s *Store) UserPasskeys(ctx context.Context, userID string) (u User, credentials []json.RawMessage, err error) {
-	if u, err = s.user(ctx, userID); err != nil {
+	if u, err = s.User(ctx, userID); err != nil {
 		return u, nil, err
 	}
 	rows, err := s.db.Query(ctx, `SELECT credential FROM passkeys WHERE user_id = $1 ORDER BY created_at`, userID)
@@ -83,7 +83,8 @@ func (s *Store) UsedPasskey(ctx context.Context, credentialID []byte, credential
 	return err
 }
 
-func (s *Store) user(ctx context.Context, id string) (u User, err error) {
+// User returns someone who has signed up with a passkey.
+func (s *Store) User(ctx context.Context, id string) (u User, err error) {
 	err = s.db.QueryRow(ctx, `SELECT id, name, coalesce(plate_state, ''), EXISTS (SELECT FROM admins WHERE user_id = users.id) FROM users WHERE id = $1`, id).Scan(&u.ID, &u.Rego, &u.State, &u.Admin)
 	return u, found(err)
 }
@@ -117,7 +118,7 @@ func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
 	if err != nil {
 		return User{}, found(err)
 	}
-	return s.user(ctx, id)
+	return s.User(ctx, id)
 }
 
 // EndSession revokes a token. Revoking one that isn't there is not an error.

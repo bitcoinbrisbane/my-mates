@@ -29,6 +29,22 @@ func (r *claimResolver) History(ctx context.Context, obj *Claim) ([]*ClaimEvent,
 	return out, nil
 }
 
+func (r *claimResolver) Member(ctx context.Context, obj *Claim) (*Member, error) {
+	if _, err := auth.Admin(ctx); err != nil {
+		return nil, err
+	}
+	m, err := r.Store.Member(ctx, obj.MemberID)
+	return r.member(ctx, m, err)
+}
+
+func (r *claimResolver) Session(ctx context.Context, obj *Claim) (*ParkingSession, error) {
+	s, err := r.Store.Session(ctx, obj.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	return toSession(&s), nil
+}
+
 func (r *mutationResolver) SignUp(ctx context.Context, input SignUpInput) (*Member, error) {
 	u, err := auth.Current(ctx)
 	if err != nil {
@@ -154,7 +170,7 @@ func (r *queryResolver) Me(ctx context.Context) (*Member, error) {
 }
 
 // Claims is the resolver for the claims field.
-func (r *queryResolver) Claims(ctx context.Context, status *ClaimStatus) ([]*Claim, error) {
+func (r *queryResolver) Claims(ctx context.Context, status *ClaimStatus, limit *int, offset *int) ([]*Claim, error) {
 	if _, err := auth.Admin(ctx); err != nil {
 		return nil, err
 	}
@@ -162,11 +178,34 @@ func (r *queryResolver) Claims(ctx context.Context, status *ClaimStatus) ([]*Cla
 	if status != nil {
 		want = store.ClaimStatus(*status)
 	}
-	claims, err := r.Store.Queue(ctx, want)
+	// The schema gives both a default, so neither is nil.
+	claims, err := r.Store.Queue(ctx, want, *limit, *offset)
 	if err != nil {
 		return nil, err
 	}
 	return r.toClaims(claims), nil
+}
+
+func (r *queryResolver) ClaimCount(ctx context.Context, status *ClaimStatus) (int, error) {
+	if _, err := auth.Admin(ctx); err != nil {
+		return 0, err
+	}
+	var want store.ClaimStatus
+	if status != nil {
+		want = store.ClaimStatus(*status)
+	}
+	return r.Store.QueueCount(ctx, want)
+}
+
+func (r *queryResolver) Claim(ctx context.Context, id string) (*Claim, error) {
+	if _, err := auth.Admin(ctx); err != nil {
+		return nil, err
+	}
+	c, err := r.Store.Claim(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return r.toClaim(c), nil
 }
 
 func (r *Resolver) Claim() ClaimResolver { return &claimResolver{r} }

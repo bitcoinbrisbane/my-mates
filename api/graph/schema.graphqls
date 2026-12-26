@@ -78,6 +78,10 @@ type Claim {
   payment: Payment
   "Everything that has happened to the claim, oldest first."
   history: [ClaimEvent!]! @admin
+  "The member who claimed, with their other claims."
+  member: Member! @admin
+  "The parking session the fine was in."
+  session: ParkingSession!
 }
 
 "A payment to a council or towing yard. Members are never paid."
@@ -132,8 +136,11 @@ input PaymentInput {
 type Query {
   plans: [Plan!]!
   me: Member!
-  "The nearest due date first, with paid claims last."
-  claims(status: ClaimStatus): [Claim!]! @admin
+  "The nearest due date first, with paid claims last. At most 200 at a time."
+  claims(status: ClaimStatus, limit: Int = 50, offset: Int = 0): [Claim!]! @admin
+  "How many claims there are, to page through them."
+  claimCount(status: ClaimStatus): Int! @admin
+  claim(id: ID!): Claim! @admin
 }
 
 type Mutation {

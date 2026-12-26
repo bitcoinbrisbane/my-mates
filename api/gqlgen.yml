@@ -15,4 +15,4 @@ models:
   Int: { model: [github.com/99designs/gqlgen/graphql.Int] }
   Time: { model: [github.com/99designs/gqlgen/graphql.Time] }
   Date: { model: [github.com/99designs/gqlgen/graphql.Date] }
-  Claim: { fields: { history: { resolver: true } } }
+  Claim: { fields: { history: { resolver: true }, member: { resolver: true }, session: { resolver: true } } }

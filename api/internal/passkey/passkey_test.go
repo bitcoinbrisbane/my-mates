@@ -34,8 +34,9 @@ func open(t *testing.T, now func() time.Time) (site, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	pk.Routes(mux)
+	mux, sub := http.NewServeMux(), http.NewServeMux()
+	pk.Routes(sub)
+	mux.Handle("/auth/", pk.Middleware(sub))
 	mux.Handle("GET /whoami", pk.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.Current(r.Context())
 		json.NewEncoder(w).Encode(u)

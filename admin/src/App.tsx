@@ -1,132 +1,74 @@
-import { useCallback, useEffect, useState } from 'react'
-import { dollars, gql } from './api'
+import { useEffect, useState } from 'react'
+import { NotOpen, type Session, current, signIn, signOut } from './api'
+import { ClaimList } from './ClaimList'
+import { ClaimPage } from './ClaimPage'
+import { message } from './claims'
 
-type Status = 'PENDING' | 'APPROVED' | 'DECLINED'
-type Claim = { id: string; memberId: string; kind: keyof typeof KINDS; amountCents: number; payableCents: number; happenedAt: string; status: Status; plate: string; state: string; reference: string | null; declineReason: string | null; issuer: string | null; dueOn: string | null; daysUntilDue: number | null; payment: Payment | null }
-type Payment = { paidOn: string; amountCents: number; receiptNumber: string }
-
-const STATUSES: [Status, string][] = [['PENDING', 'To review'], ['APPROVED', 'Approved'], ['DECLINED', 'Declined']]
-const KINDS = { EXPIRED_METER: 'Expired meter', OVERSTAY: 'Overstay', LOADING_ZONE: 'Loading zone', NO_STOPPING: 'No stopping', TOWING: 'Towing' }
-const when = (iso: string) => new Date(iso).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Australia/Brisbane' })
-const day = (date: string) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-AU', { dateStyle: 'medium', timeZone: 'UTC' })
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Brisbane' }).format(new Date())
-// Fines due within this many days are flagged.
-const SOON = 7
-const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
-const due = (n: number) => (n < 0 ? `Overdue by ${days(-n)}` : n === 0 ? 'Due today' : `Due in ${days(n)}`)
-const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
+// The page is chosen by the part of the address after #, as #/claims/<id>, so
+// the server only ever has to serve one file.
+function usePath() {
+  const [path, setPath] = useState(location.hash.slice(1))
+  useEffect(() => {
+    const changed = () => { setPath(location.hash.slice(1)); window.scrollTo(0, 0) }
+    addEventListener('hashchange', changed)
+    return () => removeEventListener('hashchange', changed)
+  }, [])
+  return path
+}
 
 export function App() {
-  const [status, setStatus] = useState<Status>('PENDING')
-  const [claims, setClaims] = useState<Claim[]>()
+  // undefined while loading, null when signed out.
+  const [session, setSession] = useState<Session | null>()
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState('')
-  const [paying, setPaying] = useState('')
-
-  const load = useCallback(
-    (s: Status) =>
-      gql<{ claims: Claim[] }>(
-        'query($s: ClaimStatus) { claims(status: $s) { id memberId kind amountCents payableCents happenedAt status plate state reference declineReason issuer dueOn daysUntilDue payment { paidOn amountCents receiptNumber } } }',
-        { s },
-      ).then((d) => d.claims),
-    [],
-  )
+  const [busy, setBusy] = useState(false)
+  const path = usePath()
 
   useEffect(() => {
-    let current = true
-    setClaims(undefined)
-    setError('')
-    load(status).then((c) => current && setClaims(c)).catch((e) => current && setError(message(e)))
-    return () => { current = false }
-  }, [status, load])
+    current().then(setSession).catch((e) => setError(e instanceof NotOpen ? e.message : message(e)))
+  }, [])
 
-  async function decide(id: string, approve: boolean) {
-    // The server refuses to decline without a reason.
-    const reason = approve ? null : window.prompt('Why is this claim declined? The member will read this.')?.trim()
-    if (!approve && !reason) return
-    setBusy(id)
+  async function run(what: () => Promise<Session | null>) {
+    setBusy(true)
     setError('')
     try {
-      await gql('mutation($id: ID!, $approve: Boolean!, $reason: String) { decideClaim(id: $id, approve: $approve, reason: $reason) { id } }', { id, approve, reason })
-      setClaims((c) => c?.filter((x) => x.id !== id))
+      setSession(await what())
     } catch (e) {
       setError(message(e))
     } finally {
-      setBusy('')
+      setBusy(false)
     }
   }
+  const out = <button disabled={busy} onClick={() => run(() => signOut().then(() => null))}>Sign out</button>
 
-  async function pay(id: string, form: FormData) {
-    const input = {
-      claimId: id,
-      paidOn: form.get('paidOn'),
-      amountCents: Math.round(Number(form.get('dollars')) * 100),
-      receiptNumber: String(form.get('receiptNumber')).trim(),
-    }
-    setBusy(id)
-    setError('')
-    try {
-      const d = await gql<{ recordPayment: { daysUntilDue: null; payment: Payment } }>(
-        'mutation($input: PaymentInput!) { recordPayment(input: $input) { daysUntilDue payment { paidOn amountCents receiptNumber } } }',
-        { input },
-      )
-      setClaims((c) => c?.map((x) => (x.id === id ? { ...x, ...d.recordPayment } : x)))
-      setPaying('')
-    } catch (e) {
-      setError(message(e))
-    } finally {
-      setBusy('')
-    }
+  let body
+  if (session === undefined) body = error ? null : <p className="muted">Loading…</p>
+  else if (session === null) {
+    body = (
+      <>
+        <h1>Mates Parking admin</h1>
+        <p>Sign in with the passkey you made on the Mates Parking website.</p>
+        <button className="go" disabled={busy} onClick={() => run(signIn)}>Sign in with passkey</button>
+      </>
+    )
+  } else if (!session.admin) {
+    body = (
+      <>
+        <h1>Not an admin</h1>
+        <p>You’re signed in{session.rego && <> as <strong>{session.rego}</strong></>}, but this account can’t review claims. Admins are added by hand. Ask for this account to be added:</p>
+        <p><code>{session.id}</code></p>
+        {out}
+      </>
+    )
+  } else {
+    const claim = path.match(/^\/claims\/([^/]+)$/)
+    body = claim ? <ClaimPage id={claim[1]} /> : <ClaimList />
   }
 
   return (
     <main>
-      <h1>Claims</h1>
-      <div className="row" role="group" aria-label="Show claims">
-        {STATUSES.map(([s, label]) => <button key={s} aria-pressed={s === status} onClick={() => setStatus(s)}>{label}</button>)}
-      </div>
+      {session?.admin && <div className="bar"><a className="brand" href="#/">Mates Parking admin</a>{out}</div>}
       {error && <p role="alert" className="error">{error}</p>}
-      {!claims && !error && <p className="muted">Loading claims…</p>}
-      {claims?.length === 0 && <p className="muted">No claims here.</p>}
-      <ul className="claims">
-        {claims?.map((c) => (
-          <li key={c.id}>
-            <div>
-              <div className="amount">{dollars(c.payableCents)}</div>
-              {KINDS[c.kind]} for {c.memberId}, {when(c.happenedAt)}
-              <div className="muted">{c.plate} ({c.state}){c.reference && `, fine ${c.reference}`}{c.issuer && ` from ${c.issuer}`}</div>
-              {c.daysUntilDue !== null && c.dueOn && (
-                <div className={c.daysUntilDue <= SOON ? 'error' : 'muted'}>{due(c.daysUntilDue)}, {day(c.dueOn)}</div>
-              )}
-              {c.payableCents < c.amountCents && <div className="muted">Claimed {dollars(c.amountCents)}, over the limit</div>}
-              {c.declineReason && <div className="muted">Declined: {c.declineReason}</div>}
-              {c.payment && (
-                <div className="muted">
-                  Paid {dollars(c.payment.amountCents)}{c.issuer && ` to ${c.issuer}`} on {day(c.payment.paidOn)}, receipt {c.payment.receiptNumber}
-                </div>
-              )}
-            </div>
-            {c.status === 'APPROVED' && !c.payment && paying !== c.id && (
-              <button disabled={busy !== ''} onClick={() => setPaying(c.id)}>Record payment</button>
-            )}
-            {paying === c.id && (
-              <form className="row" onSubmit={(e) => { e.preventDefault(); pay(c.id, new FormData(e.currentTarget)) }}>
-                <label>Paid on <input name="paidOn" type="date" required max={today()} defaultValue={today()} /></label>
-                <label>Amount ($) <input name="dollars" type="number" required min="0.01" step="0.01" defaultValue={(c.payableCents / 100).toFixed(2)} /></label>
-                <label>Their receipt number <input name="receiptNumber" required /></label>
-                <button type="button" disabled={busy !== ''} onClick={() => setPaying('')}>Cancel</button>
-                <button className="go" disabled={busy !== ''}>Save</button>
-              </form>
-            )}
-            {c.status === 'PENDING' && (
-              <div className="row">
-                <button disabled={busy !== ''} onClick={() => decide(c.id, false)}>Decline</button>
-                <button className="go" disabled={busy !== ''} onClick={() => decide(c.id, true)}>Approve</button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
+      {body}
     </main>
   )
 }

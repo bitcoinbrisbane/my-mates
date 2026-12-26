@@ -460,10 +460,31 @@ func (s *Store) Claims(ctx context.Context, memberID string) ([]Claim, error) {
 	return s.claims(ctx, `c.member_id = $1`, `c.created_at DESC, c.id`, memberID)
 }
 
+// MaxPage is the most claims Queue returns at once.
+const MaxPage = 200
+
 // Queue lists everyone's claims for admins, in the order to deal with them:
-// the nearest due date first, with paid claims last. An empty status matches all.
-func (s *Store) Queue(ctx context.Context, status ClaimStatus) ([]Claim, error) {
-	return s.claims(ctx, `($1::text = '' OR c.status = $1)`, `c.paid_at IS NOT NULL, c.due_on NULLS LAST, c.created_at, c.id`, string(status))
+// the nearest due date first, with paid claims last. An empty status matches
+// all. It skips offset claims and returns up to limit, which is cut to MaxPage.
+func (s *Store) Queue(ctx context.Context, status ClaimStatus, limit, offset int) ([]Claim, error) {
+	return s.claims(ctx, `($1::text = '' OR c.status = $1)`, `c.paid_at IS NOT NULL, c.due_on NULLS LAST, c.created_at, c.id LIMIT $2 OFFSET $3`,
+		string(status), min(max(limit, 0), MaxPage), max(offset, 0))
+}
+
+// QueueCount is how many claims Queue has to page through.
+func (s *Store) QueueCount(ctx context.Context, status ClaimStatus) (n int, err error) {
+	err = s.db.QueryRow(ctx, `SELECT count(*) FROM claims c WHERE ($1::text = '' OR c.status = $1)`, string(status)).Scan(&n)
+	return n, err
+}
+
+// Claim returns one claim, whoever it belongs to.
+func (s *Store) Claim(ctx context.Context, id string) (Claim, error) {
+	return scanClaim(s.db.QueryRow(ctx, `SELECT `+claimCols+` FROM claims`+claimJoin+` WHERE c.id = $1`, id))
+}
+
+// Session returns one parking session, whoever it belongs to.
+func (s *Store) Session(ctx context.Context, id string) (Session, error) {
+	return scanSession(s.db.QueryRow(ctx, `SELECT `+sessionCols+` FROM parking_sessions WHERE id = $1`, id))
 }
 
 func (s *Store) claims(ctx context.Context, where, order string, args ...any) ([]Claim, error) {

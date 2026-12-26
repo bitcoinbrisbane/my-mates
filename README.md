@@ -65,6 +65,8 @@ Admins are added by hand, in the database, and in no other way:
 
     INSERT INTO admins (user_id) VALUES ('...');
 
+The admin site shows that id to anyone who signs in without being an admin. In development `make admin` skips sign-in and acts as the admin "alex"; run it as `SIGN_IN=1 make admin` to use a passkey there too.
+
 ## Hosting
 
 One Docker image, built by the `Dockerfile` at the top: nginx serves the website at `/` and the admin site at `/admin`, and passes `/graphql` to the API beside it. It runs on DigitalOcean App Platform in Sydney with a Postgres database, as described by `.do/app.yaml`. CI deploys `main` after every job passes.

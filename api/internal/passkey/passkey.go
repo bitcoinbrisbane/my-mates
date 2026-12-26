@@ -49,7 +49,8 @@ func New(st *store.Store, domain string, origins []string) (*Handler, error) {
 	return &Handler{wa: wa, st: st, secure: secure}, nil
 }
 
-// Routes adds the sign-up and sign-in endpoints, all under /auth/.
+// Routes adds the sign-up and sign-in endpoints, all under /auth/. Wrap them
+// in Middleware, which "GET /auth/me" relies on.
 func (h *Handler) Routes(mux *http.ServeMux) {
 	for path, fn := range map[string]func(http.ResponseWriter, *http.Request) (any, error){
 		"POST /auth/register/begin":  h.registerBegin,
@@ -241,18 +242,21 @@ func (h *Handler) signOut(w http.ResponseWriter, r *http.Request) (any, error) {
 	return struct{}{}, nil
 }
 
+// me says who the request is signed in as. It reads what the middleware
+// found, so in development it also answers for the development headers.
 func (h *Handler) me(_ http.ResponseWriter, r *http.Request) (any, error) {
-	c, err := r.Cookie(cookieName)
+	who, err := auth.Current(r.Context())
 	if err != nil {
-		return nil, auth.ErrSignedOut
+		return nil, err
 	}
-	u, err := h.st.SessionUser(r.Context(), c.Value)
+	u, err := h.st.User(r.Context(), who.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, auth.ErrSignedOut
+		u, err = store.User{ID: who.ID}, nil // a development user, who never registered
 	}
 	if err != nil {
 		return nil, err
 	}
+	u.Admin = who.Admin
 	return h.describe(r, u)
 }
 

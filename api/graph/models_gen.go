@@ -39,6 +39,10 @@ type Claim struct {
 	Payment *Payment `json:"payment,omitempty"`
 	// Everything that has happened to the claim, oldest first.
 	History []*ClaimEvent `json:"history"`
+	// The member who claimed, with their other claims.
+	Member *Member `json:"member"`
+	// The parking session the fine was in.
+	Session *ParkingSession `json:"session"`
 }
 
 type ClaimEvent struct {
