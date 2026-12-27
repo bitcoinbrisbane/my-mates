@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { dollars, gql } from './api'
 import { NotOpen, type Session, current, register, signIn, signOut, supported } from './passkey'
-import { SIZES, usePlans } from './Plans'
+import { PARKS, SIZES, usePlans } from './Plans'
 
 const STATES = ['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA']
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
@@ -90,13 +90,12 @@ function StateSelect() {
 function Join({ session, onJoined }: { session: Session; onJoined: () => void }) {
   const { plans, failed } = usePlans()
   const [size, setSize] = useState<keyof typeof SIZES>('MEDIUM')
-  const [parks, setParks] = useState(20)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   if (failed) return <p role="alert" className="error">Prices didn’t load. Refresh the page to try again.</p>
   if (!plans) return <p className="muted">Loading prices…</p>
-  const price = (s: string) => plans.find((p) => p.size === s)?.prices.find((p) => p.parksPerMonth === parks)?.priceCents
+  const price = (s: string) => plans.find((p) => p.size === s)?.prices.find((p) => p.parksPerMonth === PARKS)?.priceCents
 
   async function join(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -106,7 +105,7 @@ function Join({ session, onJoined }: { session: Session; onJoined: () => void })
     try {
       await gql('mutation($input: SignUpInput!) { signUp(input: $input) { id } }', {
         // Members aren't asked for a name, so the rego stands in for it.
-        input: { name: session.rego, plate: session.rego, state: session.state || form.get('state'), size, parksPerMonth: parks },
+        input: { name: session.rego, plate: session.rego, state: session.state || form.get('state'), size, parksPerMonth: PARKS },
       })
       onJoined()
     } catch (e) {
@@ -125,14 +124,6 @@ function Join({ session, onJoined }: { session: Session; onJoined: () => void })
         {plans.map((p) => (
           <button type="button" key={p.size} aria-pressed={size === p.size} onClick={() => setSize(p.size)}>
             {SIZES[p.size]} · {dollars(price(p.size) ?? 0)}
-          </button>
-        ))}
-      </div>
-      <p id="often" className="ask">How many times do you park a month?</p>
-      <div className="row" role="group" aria-labelledby="often">
-        {plans[0]?.prices.map((p) => (
-          <button type="button" key={p.parksPerMonth} aria-pressed={parks === p.parksPerMonth} onClick={() => setParks(p.parksPerMonth)}>
-            Up to {p.parksPerMonth}
           </button>
         ))}
       </div>

@@ -17,6 +17,10 @@ const KINDS = {
   NO_STOPPING: 'No-stopping fines',
   TOWING: 'Towing and holding yard fees',
 }
+// The website offers one price for each size: the one for this many parks a
+// month. The API has prices for other allowances too.
+export const PARKS = 20
+
 const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five']
 
 // Prices and limits come from the API, so the site can't drift from the app.
@@ -33,24 +37,15 @@ export function usePlans() {
 
 export function Plans() {
   const { plans, failed } = usePlans()
-  const [parks, setParks] = useState(20)
 
   if (failed) return <p role="alert" className="error">Prices didn’t load. Refresh the page to try again.</p>
   if (!plans) return <p className="muted">Loading prices…</p>
   const claims = plans[0]?.claimsPerYear ?? 0
   return (
     <>
-      <p id="often" className="ask">How many times do you park a month?</p>
-      <div className="row" role="group" aria-labelledby="often">
-        {plans[0]?.prices.map((p) => (
-          <button key={p.parksPerMonth} aria-pressed={parks === p.parksPerMonth} onClick={() => setParks(p.parksPerMonth)}>
-            Up to {p.parksPerMonth}
-          </button>
-        ))}
-      </div>
       <div className="plans">
         {plans.map((plan) => {
-          const price = plan.prices.find((p) => p.parksPerMonth === parks)
+          const price = plan.prices.find((p) => p.parksPerMonth === PARKS)
           return (
             <section className="plan" key={plan.size}>
               <div className="plan-top">
@@ -63,7 +58,7 @@ export function Plans() {
           )
         })}
       </div>
-      <p className="muted">{NUMBERS[claims] ?? claims} claim{claims === 1 ? '' : 's'} a year on every size.</p>
+      <p className="muted">Up to {PARKS} parks a month and {(NUMBERS[claims] ?? String(claims)).toLowerCase()} claim{claims === 1 ? '' : 's'} a year on every size.</p>
     </>
   )
 }
